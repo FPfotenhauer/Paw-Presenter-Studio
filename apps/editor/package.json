@@ -1,0 +1,23 @@
+{
+  "name": "@pps/editor",
+  "version": "0.0.0",
+  "private": true,
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@pps/model": "*",
+    "@pps/design": "*",
+    "@pps/renderer": "*",
+    "@pps/player": "*",
+    "@pps/editor-core": "*",
+    "@pps/project-storage": "*",
+    "@pps/export-html": "*",
+    "@pps/examples": "*",
+    "vue": "^3.5.48"
+  }
+}
