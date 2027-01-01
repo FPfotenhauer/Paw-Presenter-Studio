@@ -6,6 +6,11 @@ import { instantiateTemplate } from "@pps/design";
 export type Command =
   | { type: "AddScene"; templateId?: Id; title?: string }
   | { type: "SetSceneTitle"; sceneId: Id; title: string }
+  /** Kopiert eine Szene samt Inhalt (neue IDs) und fügt sie direkt hinter dem Original ein (Board: ans Ende der Fläche). */
+  | { type: "DuplicateScene"; sceneId: Id; title?: string }
+  | { type: "DeleteScene"; sceneId: Id }
+  /** Verschiebt eine Szene an eine Position (0-basiert) der Navigationsreihenfolge. */
+  | { type: "MoveScene"; sceneId: Id; toIndex: number }
   | { type: "SetPresentationTitle"; title: string }
   | { type: "SetPresentationBackground"; token?: string }
   | { type: "SetNavigationMode"; mode: NavigationMode }
@@ -72,6 +77,13 @@ function newScene(doc: PresentationDocument, taken: Set<string>, templateId: Id,
   return { id, title, layoutRef: templateId, elements: inst.elements, readingOrder: inst.readingOrder };
 }
 
+/** Der Fokuspunkt, dessen Mittelpunkt innerhalb der Platzierung liegt (Zuordnung Szene ↔ Fokuspunkt im Board). */
+function focusPointOf(doc: PresentationDocument, nav: BoardNavigation, placement: BoardNavigation["placements"][number]): BoardNavigation["focusPoints"][number] | undefined {
+  const w = doc.size.width * placement.scale;
+  const h = doc.size.height * placement.scale;
+  return nav.focusPoints.find((f) => f.centerX >= placement.x && f.centerX <= placement.x + w && f.centerY >= placement.y && f.centerY <= placement.y + h);
+}
+
 /**
  * Wendet einen Command auf eine Kopie an und validiert das Ergebnis vollständig.
  * Das übergebene Dokument bleibt unverändert (Grundlage für spätere Undo/Redo-Historie, P-04).
@@ -122,6 +134,105 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
       const scene = doc.scenes.find((s) => s.id === command.sceneId);
       if (!scene) return fail("cmd.unknownScene", "sceneId", { id: command.sceneId });
       scene.title = command.title;
+      break;
+    }
+    case "DuplicateScene": {
+      const nav = doc.navigation;
+      const src = doc.scenes.find((sc) => sc.id === command.sceneId);
+      if (!src) return fail("cmd.unknownScene", "sceneId", { id: command.sceneId });
+      const copy = structuredClone(src);
+      copy.id = createId("scene", taken);
+      taken.add(copy.id);
+      copy.title = command.title ?? `${src.title} (Kopie)`;
+      const idMap = new Map<Id, Id>();
+      for (const el of copy.elements) {
+        const nid = createId(`el-${el.type}`, taken);
+        taken.add(nid);
+        idMap.set(el.id, nid);
+        el.id = nid;
+      }
+      copy.readingOrder = copy.readingOrder.map((r) => idMap.get(r) ?? r);
+      doc.scenes.push(copy);
+      createdSceneId = copy.id;
+      if (nav.mode === "board") {
+        const orig = nav.placements.find((p) => p.sceneId === src.id);
+        const maxX = Math.max(0, ...nav.placements.map((p) => p.x + doc.size.width * p.scale));
+        const scale = orig?.scale ?? 1;
+        const x = maxX + 200;
+        const y = orig?.y ?? 0;
+        const pid = createId("pl", taken);
+        taken.add(pid);
+        nav.placements.push({ id: pid, sceneId: copy.id, x, y, scale });
+        const origFp = orig ? focusPointOf(doc, nav, orig) : undefined;
+        const fid = createId("fp", taken);
+        taken.add(fid);
+        nav.focusPoints.push({ id: fid, label: copy.title, centerX: x + (doc.size.width * scale) / 2, centerY: y + (doc.size.height * scale) / 2, zoomFactor: origFp?.zoomFactor ?? 1 });
+        const at = origFp ? nav.path.indexOf(origFp.id) : -1;
+        if (at >= 0) nav.path.splice(at + 1, 0, fid);
+        else nav.path.push(fid);
+      } else {
+        const at = nav.instances.findIndex((i) => i.sceneId === src.id);
+        const instId = createId("inst", taken);
+        taken.add(instId);
+        nav.instances.splice(at >= 0 ? at + 1 : nav.instances.length, 0, { id: instId, sceneId: copy.id });
+        if (nav.mode === "scroll" && nav.timeline) {
+          const origInst = at >= 0 ? nav.instances[at] : undefined;
+          const sAt = origInst ? nav.timeline.stations.findIndex((st) => st.instanceId === origInst.id) : -1;
+          const sid = createId("st", taken);
+          taken.add(sid);
+          nav.timeline.stations.splice(sAt >= 0 ? sAt + 1 : nav.timeline.stations.length, 0, { id: sid, label: copy.title, instanceId: instId });
+        }
+      }
+      break;
+    }
+    case "DeleteScene": {
+      const nav = doc.navigation;
+      if (!doc.scenes.some((sc) => sc.id === command.sceneId)) return fail("cmd.unknownScene", "sceneId", { id: command.sceneId });
+      if (nav.mode === "board") {
+        const gone = nav.placements.filter((p) => p.sceneId === command.sceneId);
+        const goneFps = new Set(gone.map((p) => focusPointOf(doc, nav, p)?.id).filter((v): v is Id => v !== undefined));
+        nav.placements = nav.placements.filter((p) => p.sceneId !== command.sceneId);
+        nav.focusPoints = nav.focusPoints.filter((f) => !goneFps.has(f.id));
+        nav.path = nav.path.filter((f) => !goneFps.has(f));
+      } else {
+        const goneInst = new Set(nav.instances.filter((i) => i.sceneId === command.sceneId).map((i) => i.id));
+        nav.instances = nav.instances.filter((i) => !goneInst.has(i.id));
+        if (nav.mode === "scroll" && nav.timeline) nav.timeline.stations = nav.timeline.stations.filter((st) => !goneInst.has(st.instanceId));
+      }
+      doc.scenes = doc.scenes.filter((sc) => sc.id !== command.sceneId);
+      break;
+    }
+    case "MoveScene": {
+      const nav = doc.navigation;
+      if (nav.mode === "board") {
+        const from = nav.placements.findIndex((p) => p.sceneId === command.sceneId);
+        if (from < 0) return fail("cmd.unknownScene", "sceneId", { id: command.sceneId });
+        const to = Math.max(0, Math.min(nav.placements.length - 1, command.toIndex));
+        if (to === from) return { ok: true, document: source };
+        // Fokuspunkte folgen ihren Szenen: die Pfad-Plätze bleiben, die Belegung wird umsortiert.
+        const fps = nav.placements.map((p) => focusPointOf(doc, nav, p)?.id);
+        const pathSlots = fps.every((f) => f !== undefined && nav.path.includes(f)) && new Set(fps).size === fps.length ? nav.path.map((f, i) => (fps.includes(f) ? i : -1)).filter((i) => i >= 0) : undefined;
+        const [moved] = nav.placements.splice(from, 1);
+        if (moved) nav.placements.splice(to, 0, moved);
+        if (pathSlots) {
+          const order = nav.placements.map((p) => focusPointOf(doc, nav, p)?.id);
+          order.forEach((f, k) => {
+            const slot = pathSlots[k];
+            if (slot !== undefined && f !== undefined) nav.path[slot] = f;
+          });
+        }
+      } else {
+        const from = nav.instances.findIndex((i) => i.sceneId === command.sceneId);
+        if (from < 0) return fail("cmd.unknownScene", "sceneId", { id: command.sceneId });
+        const to = Math.max(0, Math.min(nav.instances.length - 1, command.toIndex));
+        if (to === from) return { ok: true, document: source };
+        const [moved] = nav.instances.splice(from, 1);
+        if (moved) nav.instances.splice(to, 0, moved);
+        if (nav.mode === "scroll" && nav.timeline) {
+          const rank = new Map(nav.instances.map((i, k) => [i.id, k]));
+          nav.timeline.stations = [...nav.timeline.stations].sort((a, b) => (rank.get(a.instanceId) ?? 0) - (rank.get(b.instanceId) ?? 0));
+        }
+      }
       break;
     }
     case "SetPresentationTitle": {

@@ -33,6 +33,72 @@ describe("Dokument-Commands", () => {
     expect(JSON.stringify(doc)).toBe(before);
   });
 
+  const order = (doc: ReturnType<typeof base>) => {
+    const n = doc.navigation;
+    return (n.mode === "board" ? n.placements.map((x) => x.sceneId) : n.instances.map((x) => x.sceneId)).join(",");
+  };
+
+  it("MoveScene ordnet um: Folien, Scroll (Stationen folgen) und Board (Fokuspunkte folgen)", () => {
+    const slides = base();
+    expect(order(slides)).toBe("intro,agenda,outro");
+    expect(order(ok(applyCommand(slides, { type: "MoveScene", sceneId: "outro", toIndex: 0 })).document)).toBe("outro,intro,agenda");
+    expect(order(ok(applyCommand(slides, { type: "MoveScene", sceneId: "intro", toIndex: 99 })).document)).toBe("agenda,outro,intro");
+    expect(applyCommand(slides, { type: "MoveScene", sceneId: "intro", toIndex: 0 })).toMatchObject({ ok: true, document: slides });
+    expect(applyCommand(slides, { type: "MoveScene", sceneId: "nope", toIndex: 0 }).ok).toBe(false);
+
+    const scroll = ok(applyCommand(createSampleProject("scroll").document, { type: "MoveScene", sceneId: "h4", toIndex: 0 })).document;
+    const sn = scroll.navigation as ScrollNavigation;
+    expect(order(scroll)).toBe("h4,h1,h2,h3");
+    expect(sn.timeline?.stations.map((st) => st.id)).toEqual(["t4", "t1", "t2", "t3"]);
+
+    const boardDoc = createSampleProject("board").document;
+    const moved = ok(applyCommand(boardDoc, { type: "MoveScene", sceneId: "a3", toIndex: 0 })).document;
+    const bn = moved.navigation as BoardNavigation;
+    expect(order(moved)).toBe("a3,a1,a2");
+    // Der Pfad läuft jetzt in der neuen Szenenreihenfolge: f3 (Szene a3) zuerst.
+    expect(bn.path).toEqual(["f3", "f1", "f2"]);
+  });
+
+  it("DuplicateScene kopiert Inhalt mit neuen IDs direkt hinter das Original", () => {
+    const doc = base();
+    const r = ok(applyCommand(doc, { type: "DuplicateScene", sceneId: "intro" }));
+    expect(order(r.document)).toBe(`intro,${r.createdSceneId},agenda,outro`);
+    const orig = doc.scenes.find((sc) => sc.id === "intro")!;
+    const copy = r.document.scenes.find((sc) => sc.id === r.createdSceneId)!;
+    expect(copy.title).toBe(`${orig.title} (Kopie)`);
+    expect(copy.elements).toHaveLength(orig.elements.length);
+    expect(copy.elements.map((e) => e.id).some((id) => orig.elements.some((o) => o.id === id))).toBe(false);
+    expect(copy.readingOrder).toHaveLength(orig.readingOrder.length);
+    expect(ok(applyCommand(doc, { type: "DuplicateScene", sceneId: "intro", title: "X" })).document.scenes.at(-1)?.title).toBe("X");
+
+    const scroll = ok(applyCommand(createSampleProject("scroll").document, { type: "DuplicateScene", sceneId: "h2" }));
+    const st = (scroll.document.navigation as ScrollNavigation).timeline!.stations;
+    expect(st).toHaveLength(5);
+    expect(st[2]?.label).toContain("(Kopie)");
+
+    const board = ok(applyCommand(createSampleProject("board").document, { type: "DuplicateScene", sceneId: "a1" }));
+    const bn = board.document.navigation as BoardNavigation;
+    expect(bn.placements).toHaveLength(4);
+    expect(bn.path).toHaveLength(4);
+    expect(bn.path[1]).toBe(bn.focusPoints.at(-1)?.id); // Fokuspunkt direkt hinter dem Original
+  });
+
+  it("DeleteScene entfernt Szene samt Navigationseinträgen (Instanz, Station, Platzierung, Fokuspunkt)", () => {
+    const slides = ok(applyCommand(base(), { type: "DeleteScene", sceneId: "agenda" })).document;
+    expect(order(slides)).toBe("intro,outro");
+    expect(slides.scenes.map((sc) => sc.id)).toEqual(["intro", "outro"]);
+
+    const scroll = ok(applyCommand(createSampleProject("scroll").document, { type: "DeleteScene", sceneId: "h2" })).document;
+    expect((scroll.navigation as ScrollNavigation).timeline?.stations.map((x) => x.id)).toEqual(["t1", "t3", "t4"]);
+
+    const board = ok(applyCommand(createSampleProject("board").document, { type: "DeleteScene", sceneId: "a2" })).document;
+    const bn = board.navigation as BoardNavigation;
+    expect(bn.placements.map((p) => p.sceneId)).toEqual(["a1", "a3"]);
+    expect(bn.focusPoints.map((f) => f.id)).toEqual(["f1", "f3"]);
+    expect(bn.path).toEqual(["f1", "f3"]);
+    expect(applyCommand(base(), { type: "DeleteScene", sceneId: "nope" }).ok).toBe(false);
+  });
+
   it("SetElementText ändert Text oder Markdown; Bildelemente werden abgelehnt", () => {
     const doc = base();
     const r = ok(applyCommand(doc, { type: "SetElementText", sceneId: "intro", elementId: "intro-title", text: "Neuer Titel" }));

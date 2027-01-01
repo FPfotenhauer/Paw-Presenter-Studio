@@ -138,6 +138,9 @@ async function onFile(event: Event): Promise<void> {
           :selected-scene-id="p.selectedSceneId.value"
           @select="p.select"
           @add="p.dispatch({ type: 'AddScene' })"
+          @duplicate="p.duplicateScene"
+          @remove="p.deleteScene"
+          @move="p.moveScene"
         />
         </div>
       </aside>

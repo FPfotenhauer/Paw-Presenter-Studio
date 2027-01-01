@@ -148,6 +148,32 @@ export function useProject() {
     return true;
   }
 
+  function sceneOrder(): Id[] {
+    const nav = document.value.navigation;
+    return nav.mode === "board" ? nav.placements.map((pl) => pl.sceneId) : nav.instances.map((i) => i.sceneId);
+  }
+
+  /** Dupliziert die Szene direkt hinter dem Original und wählt die Kopie (dispatch wählt createdSceneId). */
+  function duplicateScene(sceneId: Id): boolean {
+    const title = document.value.scenes.find((sc) => sc.id === sceneId)?.title ?? "";
+    return dispatch({ type: "DuplicateScene", sceneId, title: t("app.sceneCopyTitle", { title }) });
+  }
+
+  /** Löscht die Szene und wählt die Nachbarszene (sonst die Präsentation). */
+  function deleteScene(sceneId: Id): boolean {
+    const order = sceneOrder();
+    const at = order.indexOf(sceneId);
+    const neighbour = order[at + 1] ?? order[at - 1];
+    if (!dispatch({ type: "DeleteScene", sceneId })) return false;
+    if (selectedSceneId.value === sceneId || !document.value.scenes.some((sc) => sc.id === selectedSceneId.value)) select(neighbour);
+    say("info", t("app.sceneDeleted"));
+    return true;
+  }
+
+  function moveScene(sceneId: Id, toIndex: number): boolean {
+    return dispatch({ type: "MoveScene", sceneId, toIndex });
+  }
+
   /** Fügt ein Text- oder Markdownelement in die gewählte Szene ein (E-01, E-02). */
   function addElement(kind: "text" | "markdown"): boolean {
     const scene = selectedScene.value;
@@ -343,6 +369,9 @@ export function useProject() {
     playerBundleAvailable: playerBundle.length > 0,
     select,
     dispatch,
+    duplicateScene,
+    deleteScene,
+    moveScene,
     loadSample,
     saveArchive,
     openArchive,

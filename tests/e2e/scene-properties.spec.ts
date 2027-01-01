@@ -29,7 +29,7 @@ test.describe("Eigenschaften von Szene und Präsentation", () => {
     await page.locator("[data-testid='presentation-link']").click();
     await page.getByTestId("presentation-title").fill("Anfang");
     await page.getByTestId("presentation-title").blur();
-    await expect(page.getByTestId("presentation-link")).toHaveText("Anfang");
+    await expect(page.getByTestId("presentation-link").locator(".tree-title")).toHaveText("Anfang");
 
     await page.getByTestId("presentation-background").selectOption("color.surfaceAlt");
     await page.locator("[data-testid='scene-list'] .scene-btn").first().click();

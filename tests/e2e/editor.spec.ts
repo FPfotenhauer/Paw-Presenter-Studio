@@ -55,7 +55,7 @@ test.describe("Editor", () => {
     const order = await page.locator("[data-testid='stations'] > li").evaluateAll((els) => els.map((e) => e.getAttribute("data-station-id")));
     expect(order).toEqual(["t1", "t3", "t2", "t4"]);
     // Szenenliste folgt derselben Reihenfolge (E-01)
-    const scenes = await page.locator("[data-testid='scene-list'] li button").allTextContents();
+    const scenes = await page.locator("[data-testid='scene-list'] li button .scene-name").allTextContents();
     expect(scenes.map((s) => s.trim())).toEqual([
       "1990er: Papier und Karteikarten",
       "2010er: Webanwendungen",
