@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await page.getByTestId("tab-tools").click();
 });
 
-const z = async (loc: import("@playwright/test").Locator): Promise<number> => Number(await loc.evaluate((e) => (e as HTMLElement).style.zIndex));
+const z = async (loc: Locator): Promise<number> => Number(await loc.evaluate((e) => (e as HTMLElement).style.zIndex));
 
 test("Ohne gewähltes Element sind Anordnen, Ausrichten und Duplizieren deaktiviert", async ({ page }) => {
   await expect(page.getByTestId("element-duplicate")).toBeDisabled();
