@@ -1,5 +1,5 @@
-import type { DesignPack, FixedElement, ImageElement, MarkdownElement, Scene, SceneElement, Size, TextElement } from "@pps/model";
-import { findTemplate, resolveSceneBackground, resolveTextStyle } from "@pps/design";
+import type { DesignPack, FixedElement, ImageElement, MarkdownElement, Scene, SceneElement, ShapeElement, Size, TextElement } from "@pps/model";
+import { findTemplate, resolveColorToken, resolveSceneBackground, resolveTextStyle } from "@pps/design";
 import { parseMarkdown, type Block, type Inline } from "./markdown";
 
 export interface RenderContext {
@@ -140,9 +140,88 @@ function renderImage(ctx: RenderContext, assetId: string, alt: string, fit: "con
   return img;
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Formen als SVG aus festen Grundelementen; Farben kommen ausschließlich aus Design-Tokens. */
+function renderShape(ctx: RenderContext, el: ShapeElement): HTMLElement {
+  const { width: w, height: h } = el.rect;
+  const sw = el.strokeWidth;
+  const isLine = el.shape === "line" || el.shape === "arrow";
+  const fill = el.fillToken !== undefined && !isLine ? resolveColorToken(ctx.design, el.fillToken, "none") : "none";
+  const stroke = el.strokeToken !== undefined && sw > 0 ? resolveColorToken(ctx.design, el.strokeToken, "none") : "none";
+  const host = ctx.doc.createElement("div");
+  host.classList.add("pps-el", "pps-shape");
+  host.setAttribute("data-shape", el.shape);
+  if (el.alt) {
+    host.setAttribute("role", "img");
+    host.setAttribute("aria-label", el.alt);
+  } else {
+    host.setAttribute("aria-hidden", "true");
+  }
+  const svg = ctx.doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.setAttribute("width", "100%");
+  svg.setAttribute("height", "100%");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("focusable", "false");
+  const paint = (node: Element, f: string, st: string): void => {
+    node.setAttribute("fill", f);
+    node.setAttribute("stroke", st);
+    node.setAttribute("stroke-width", String(st === "none" ? 0 : sw));
+    node.setAttribute("stroke-linejoin", "round");
+    node.setAttribute("stroke-linecap", "round");
+  };
+  const n = (name: string, attrs: Record<string, number | string>): Element => {
+    const node = ctx.doc.createElementNS(SVG_NS, name);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    return node;
+  };
+  const half = sw / 2;
+  switch (el.shape) {
+    case "rectangle":
+    case "roundedRectangle": {
+      const r = el.shape === "roundedRectangle" ? Math.min(w, h) * 0.12 : 0;
+      const node = n("rect", { x: half, y: half, width: Math.max(0, w - sw), height: Math.max(0, h - sw), rx: r, ry: r });
+      paint(node, fill, stroke);
+      svg.appendChild(node);
+      break;
+    }
+    case "ellipse": {
+      const node = n("ellipse", { cx: w / 2, cy: h / 2, rx: Math.max(0, (w - sw) / 2), ry: Math.max(0, (h - sw) / 2) });
+      paint(node, fill, stroke);
+      svg.appendChild(node);
+      break;
+    }
+    case "triangle": {
+      const node = n("polygon", { points: `${w / 2},${half} ${w - half},${h - half} ${half},${h - half}` });
+      paint(node, fill, stroke);
+      svg.appendChild(node);
+      break;
+    }
+    case "line":
+    case "arrow": {
+      const head = el.shape === "arrow" ? Math.min(h, Math.max(sw * 4, 24), w) : 0;
+      const line = n("line", { x1: half, y1: h / 2, x2: w - half - head * 0.8, y2: h / 2 });
+      paint(line, "none", stroke);
+      svg.appendChild(line);
+      if (head > 0) {
+        const tip = n("polygon", { points: `${w - head},${h / 2 - head / 2} ${w},${h / 2} ${w - head},${h / 2 + head / 2}` });
+        paint(tip, stroke, "none");
+        svg.appendChild(tip);
+      }
+      break;
+    }
+  }
+  host.appendChild(svg);
+  return host;
+}
+
 export function renderElement(ctx: RenderContext, el: SceneElement): HTMLElement {
   let node: HTMLElement;
   switch (el.type) {
+    case "shape":
+      node = renderShape(ctx, el);
+      break;
     case "text":
       node = renderText(ctx, el);
       break;

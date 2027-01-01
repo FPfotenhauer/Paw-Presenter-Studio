@@ -5,6 +5,8 @@ export const rendererCss = `
 .pps-scene{position:relative;overflow:hidden;box-sizing:border-box;font-family:system-ui,sans-serif}
 .pps-el{position:absolute;box-sizing:border-box;margin:0;padding:0;overflow:hidden;overflow-wrap:anywhere}
 .pps-text{white-space:pre-wrap}
+.pps-shape{overflow:visible}
+.pps-shape>svg{display:block;overflow:visible}
 .pps-image{display:block;width:100%;height:100%}
 .pps-md>*:first-child{margin-top:0}
 .pps-md h2,.pps-md h3,.pps-md h4{margin:0.6em 0 0.3em;line-height:1.2}

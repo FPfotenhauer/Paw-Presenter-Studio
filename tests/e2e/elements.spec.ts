@@ -37,8 +37,8 @@ test.describe("Designpaket optional", () => {
     await expect(page.getByTestId("scene-preview").locator(".pps-scene h1")).toHaveText("Ohne Design");
     await expect(page.locator("[data-fixed-id]")).toHaveCount(0);
     await expect(page.getByTestId("no-diagnostics")).toBeVisible();
-    await page.getByTestId("toolbar-add-scene").click();
     await page.getByTestId("tab-scenes").click();
+    await page.getByTestId("add-scene").click();
     await expect(page.locator("[data-testid='scene-list'] li")).toHaveCount(2);
 
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export").click()]);

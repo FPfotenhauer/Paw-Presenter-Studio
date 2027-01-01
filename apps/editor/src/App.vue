@@ -126,10 +126,9 @@ async function onFile(event: Event): Promise<void> {
         </div>
         <div v-if="sideTab === 'tools'" id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" data-testid="panel-tools">
           <ToolsPanel
-            :can-add-scene="true"
             :can-insert="Boolean(p.selectedScene.value)"
-            @add-scene="p.dispatch({ type: 'AddScene' })"
             @insert="onInsert"
+            @insert-shape="p.addShape"
           />
         </div>
         <div v-else id="panel-scenes" role="tabpanel" aria-labelledby="tab-scenes" data-testid="panel-scenes">

@@ -4,7 +4,7 @@ import { blockingDiagnostics, checkDesign, createNeutralDesignPack, warningDiagn
 import { createExampleDesigns, createSampleProject } from "@pps/examples";
 import { buildExport } from "@pps/export-html";
 import { allAssetDescriptors, createId, describeImageAsset } from "@pps/model";
-import type { AssetStore, DesignPack, Diagnostic, Id, PresentationDocument, Rect } from "@pps/model";
+import type { AssetStore, DesignPack, Diagnostic, Id, PresentationDocument, Rect, ShapeKind } from "@pps/model";
 import { loadDesignPack, loadProject, saveDesignPack, saveProject } from "@pps/project-storage";
 // Der Player wird vor dem Editor-Build/-Dev gebaut (`npm run build:player`) und als Text in den Export eingebettet.
 import playerBundle from "../../../../packages/player/dist/player.iife.js?raw";
@@ -181,6 +181,13 @@ export function useProject() {
     return dispatch({ type: "AddElement", sceneId: scene.id, element: { kind } });
   }
 
+  /** Fügt eine Grundform in die gewählte Szene ein. */
+  function addShape(shape: ShapeKind): boolean {
+    const scene = selectedScene.value;
+    if (!scene) return false;
+    return dispatch({ type: "AddElement", sceneId: scene.id, element: { kind: "shape", shape } });
+  }
+
   /** Importiert eine Bilddatei (nur Raster, Signaturprüfung) und platziert sie in der gewählten Szene (E-06). */
   async function addImageFile(file: File): Promise<boolean> {
     const scene = selectedScene.value;
@@ -353,6 +360,7 @@ export function useProject() {
     selectedElementId,
     selectElement,
     addElement,
+    addShape,
     addImageFile,
     messages,
     exportOutcome,

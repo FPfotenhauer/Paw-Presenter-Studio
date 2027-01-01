@@ -237,8 +237,7 @@ const ICONS = {
         <button type="button" class="btn small danger" data-testid="scene-delete-yes" @click="doDelete">{{ t("app.sceneDeleteYes") }}</button>
         <button type="button" class="btn small" data-testid="scene-delete-no" @click="confirmId = undefined">{{ t("app.sceneDeleteNo") }}</button>
       </div>
-
-    </section>
+</section>
 
     <Teleport to="body">
       <div v-if="menu" class="menu-backdrop" @click="closeMenu()" @contextmenu.prevent="closeMenu()"></div>

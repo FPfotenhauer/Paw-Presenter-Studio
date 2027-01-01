@@ -1,4 +1,4 @@
-import type { AssetDescriptor, BoardNavigation, DesignPack, Diagnostic, Id, NavigationMode, PresentationDocument, Rect, Scene, SceneElement, Size } from "@pps/model";
+import type { AssetDescriptor, BoardNavigation, DesignPack, Diagnostic, Id, NavigationMode, PresentationDocument, Rect, Scene, SceneElement, ShapeKind, Size } from "@pps/model";
 import { allAssetDescriptors, createId, validateDocument } from "@pps/model";
 import { instantiateTemplate } from "@pps/design";
 
@@ -23,12 +23,19 @@ export type Command =
   | {
       type: "AddElement";
       sceneId: Id;
-      element: { kind: "text" | "markdown" } | { kind: "image"; assetId: Id; alt: string };
+      element: { kind: "text" | "markdown" } | { kind: "image"; assetId: Id; alt: string } | { kind: "shape"; shape: ShapeKind };
       rect?: Rect;
     }
   | { type: "SetElementRect"; sceneId: Id; elementId: Id; rect: Rect }
   | { type: "SetElementTextRole"; sceneId: Id; elementId: Id; textRole: string }
   | { type: "SetImageProps"; sceneId: Id; elementId: Id; patch: { alt?: string; decorative?: boolean; fit?: "contain" | "cover" } }
+  | {
+      type: "SetShapeProps";
+      sceneId: Id;
+      elementId: Id;
+      /** `null` entfernt Füllung bzw. Kontur; Farben sind Farb-Token des Designpakets. */
+      patch: { shape?: ShapeKind; fillToken?: string | null; strokeToken?: string | null; strokeWidth?: number; alt?: string | null };
+    }
   | { type: "RemoveElement"; sceneId: Id; elementId: Id }
   | { type: "UpdateTimelineStation"; stationId: Id; label?: string; date?: string }
   | { type: "MoveTimelineStation"; stationId: Id; delta: -1 | 1 }
@@ -257,6 +264,11 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
         if (scene.background && typeof pack.tokens[scene.background.token] !== "string") delete scene.background;
         for (const el of scene.elements) {
           if (el.type === "image") continue;
+          if (el.type === "shape") {
+            if (el.fillToken !== undefined && typeof pack.tokens[el.fillToken] !== "string") delete el.fillToken;
+            if (el.strokeToken !== undefined && typeof pack.tokens[el.strokeToken] !== "string") delete el.strokeToken;
+            continue;
+          }
           if (!(el.style.textRole in pack.textRoles) && fallbackRole) el.style.textRole = fallbackRole;
           const ct = el.style.colorToken;
           if (ct !== undefined && typeof pack.tokens[ct] !== "string") delete el.style.colorToken;
@@ -339,6 +351,18 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
         if (!allAssetDescriptors(doc).some((a) => a.id === assetId)) return fail("cmd.unknownAsset", "assetId", { id: assetId });
         const rect = command.rect ?? { x: 160 + offset, y: 160 + offset, width: 800, height: 600 };
         element = { id, type: "image", rect, zIndex, assetId, alt: command.element.alt, fit: "contain" };
+      } else if (command.element.kind === "shape") {
+        const shape = command.element.shape;
+        const isLine = shape === "line" || shape === "arrow";
+        const colors = Object.keys(doc.designSnapshot.pack.tokens).filter((k) => k.startsWith("color."));
+        const pick = (...prefer: string[]): string | undefined => prefer.find((k) => colors.includes(k)) ?? colors[0];
+        const rect = command.rect ?? (isLine ? { x: 160 + offset, y: 160 + offset, width: 600, height: 40 } : { x: 160 + offset, y: 160 + offset, width: 400, height: 300 });
+        element = { id, type: "shape", rect, zIndex, shape, strokeWidth: isLine ? 8 : 0 };
+        const token = isLine ? pick("color.primary", "color.text") : pick("color.accent", "color.primary");
+        if (token !== undefined) {
+          if (isLine) element.strokeToken = token;
+          else element.fillToken = token;
+        }
       } else if (command.element.kind === "text") {
         const rect = command.rect ?? { x: 160 + offset, y: 160 + offset, width: 900, height: 160 };
         element = { id, type: "text", rect, zIndex, content: "Neuer Text", style: { textRole: "body" } };
@@ -354,6 +378,7 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
     case "SetElementRect":
     case "SetElementTextRole":
     case "SetImageProps":
+    case "SetShapeProps":
     case "RemoveElement": {
       const scene = doc.scenes.find((s) => s.id === command.sceneId);
       const idx = scene ? scene.elements.findIndex((e) => e.id === command.elementId) : -1;
@@ -365,8 +390,19 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
       } else if (command.type === "SetElementRect") {
         el.rect = { ...command.rect };
       } else if (command.type === "SetElementTextRole") {
-        if (el.type === "image") return fail("cmd.notTextElement", "elementId", { id: el.id });
+        if (el.type === "image" || el.type === "shape") return fail("cmd.notTextElement", "elementId", { id: el.id });
         el.style = { ...el.style, textRole: command.textRole };
+      } else if (command.type === "SetShapeProps") {
+        if (el.type !== "shape") return fail("cmd.notShapeElement", "elementId", { id: el.id });
+        const { shape, fillToken, strokeToken, strokeWidth, alt } = command.patch;
+        if (shape !== undefined) el.shape = shape;
+        if (fillToken === null) delete el.fillToken;
+        else if (fillToken !== undefined) el.fillToken = fillToken;
+        if (strokeToken === null) delete el.strokeToken;
+        else if (strokeToken !== undefined) el.strokeToken = strokeToken;
+        if (strokeWidth !== undefined) el.strokeWidth = strokeWidth;
+        if (alt === null || alt === "") delete el.alt;
+        else if (alt !== undefined) el.alt = alt;
       } else {
         if (el.type !== "image") return fail("cmd.notImageElement", "elementId", { id: el.id });
         const { alt, decorative, fit } = command.patch;

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { DesignPack, PresentationDocument, Rect, Scene } from "@pps/model";
+import type { DesignPack, PresentationDocument, Rect, Scene, ShapeKind } from "@pps/model";
+import { SHAPE_KINDS } from "@pps/model";
 import type { Command } from "@pps/editor-core";
 import { t } from "../i18n/de";
 import ScenePlacement from "./ScenePlacement.vue";
@@ -56,7 +57,37 @@ function setRect(key: keyof Rect, event: Event): void {
           <label class="field"><span>{{ t("app.elementWidth") }}</span><input type="number" step="10" min="20" :value="selected.rect.width" data-testid="sel-w" @change="setRect('width', $event)" /></label>
           <label class="field"><span>{{ t("app.elementHeight") }}</span><input type="number" step="10" min="20" :value="selected.rect.height" data-testid="sel-h" @change="setRect('height', $event)" /></label>
         </div>
-        <label v-if="selected.type !== 'image'" class="field">
+        <template v-if="selected.type === 'shape'">
+          <label class="field">
+            <span>{{ t("app.shapeKind") }}</span>
+            <select :value="selected.shape" data-testid="sel-shape" @change="emit('command', { type: 'SetShapeProps', sceneId: scene.id, elementId: selected.id, patch: { shape: text($event) as ShapeKind } })">
+              <option v-for="k in SHAPE_KINDS" :key="k" :value="k">{{ t(`app.shape.${k}` as const) }}</option>
+            </select>
+          </label>
+          <label v-if="selected.shape !== 'line' && selected.shape !== 'arrow'" class="field">
+            <span>{{ t("app.shapeFill") }}</span>
+            <select :value="selected.fillToken ?? ''" data-testid="sel-fill" @change="emit('command', { type: 'SetShapeProps', sceneId: scene.id, elementId: selected.id, patch: { fillToken: text($event) || null } })">
+              <option value="">{{ t("app.shapeNone") }}</option>
+              <option v-for="tok in colorTokens" :key="tok" :value="tok">{{ tok }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>{{ t("app.shapeStroke") }}</span>
+            <select :value="selected.strokeToken ?? ''" data-testid="sel-stroke" @change="emit('command', { type: 'SetShapeProps', sceneId: scene.id, elementId: selected.id, patch: { strokeToken: text($event) || null } })">
+              <option value="">{{ t("app.shapeNone") }}</option>
+              <option v-for="tok in colorTokens" :key="tok" :value="tok">{{ tok }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>{{ t("app.shapeStrokeWidth") }}</span>
+            <input type="number" min="0" max="64" step="1" :value="selected.strokeWidth" data-testid="sel-stroke-width" @change="emit('command', { type: 'SetShapeProps', sceneId: scene.id, elementId: selected.id, patch: { strokeWidth: Number(text($event)) } })" />
+          </label>
+          <label class="field">
+            <span>{{ t("app.shapeAlt") }}</span>
+            <input type="text" :value="selected.alt ?? ''" data-testid="sel-shape-alt" @change="emit('command', { type: 'SetShapeProps', sceneId: scene.id, elementId: selected.id, patch: { alt: text($event) || null } })" />
+          </label>
+        </template>
+        <label v-else-if="selected.type !== 'image'" class="field">
           <span>{{ t("app.elementRole") }}</span>
           <select :value="selected.style.textRole" data-testid="sel-role" @change="emit('command', { type: 'SetElementTextRole', sceneId: scene.id, elementId: selected.id, textRole: text($event) })">
             <option v-for="(_, role) in pack.textRoles" :key="role" :value="role">{{ role }}</option>
@@ -106,6 +137,7 @@ function setRect(key: keyof Rect, event: Event): void {
           <small class="hint">{{ t("app.markdownHelp") }}</small>
         </label>
       </template>
+      <p v-else-if="el.type === 'shape'" class="hint">{{ t("app.elementShape", { kind: t(`app.shape.${el.shape}` as const) }) }}</p>
       <p v-else class="hint">{{ t("app.elementImage", { alt: el.alt }) }}</p>
     </div>
   </section>

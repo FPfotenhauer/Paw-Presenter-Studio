@@ -73,7 +73,23 @@ export interface ImageElement extends ElementBase {
   fit: "contain" | "cover";
 }
 
-export type SceneElement = TextElement | MarkdownElement | ImageElement;
+/** Grundformen; Farben sind Token-Referenzen auf den Design-Snapshot (keine freien Farbwerte). */
+export const SHAPE_KINDS = ["rectangle", "roundedRectangle", "ellipse", "triangle", "line", "arrow"] as const;
+export type ShapeKind = (typeof SHAPE_KINDS)[number];
+
+export interface ShapeElement extends ElementBase {
+  type: "shape";
+  shape: ShapeKind;
+  /** Farb-Token der Füllung; fehlt es, ist die Form ungefüllt. Linien und Pfeile nutzen nur die Kontur. */
+  fillToken?: string;
+  /** Farb-Token der Kontur; fehlt es, gibt es keine Kontur (Linien/Pfeile brauchen eine). */
+  strokeToken?: string;
+  strokeWidth: number;
+  /** Textalternative; fehlt sie, gilt die Form als dekorativ und wird für Screenreader ausgeblendet. */
+  alt?: string;
+}
+
+export type SceneElement = TextElement | MarkdownElement | ImageElement | ShapeElement;
 export type SceneElementType = SceneElement["type"];
 
 export interface Scene {

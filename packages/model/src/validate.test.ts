@@ -118,4 +118,21 @@ describe("sniffImageMime", () => {
     expect(sniffImageMime(enc.encode("<html><script>alert(1)</script>"))).toBeUndefined();
     expect(sniffImageMime(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]))).toBe("image/png");
   });
+
+  it("prüft Formen: Enum, Token-Referenzen, Kontur und unbekannte Felder", () => {
+    type El = Record<string, unknown>;
+    const mk = (extra: El) => {
+      const doc = sample() as { scenes: { elements: El[]; readingOrder: string[] }[] };
+      const el = { id: "shape-x", type: "shape", rect: { x: 0, y: 0, width: 100, height: 100 }, zIndex: 9, shape: "rectangle", strokeWidth: 0, ...extra };
+      doc.scenes[0]!.elements.push(el);
+      doc.scenes[0]!.readingOrder.push("shape-x");
+      return doc;
+    };
+    expect(validateDocument(mk({ fillToken: "color.surface", strokeToken: "color.text", strokeWidth: 4, alt: "Kasten" })).ok).toBe(true);
+    expect(validateDocument(mk({ shape: "star" })).ok).toBe(false);
+    expect(validateDocument(mk({ fillToken: "color.gibtEsNicht" })).ok).toBe(false);
+    expect(validateDocument(mk({ strokeToken: "font.body" })).ok).toBe(false);
+    expect(validateDocument(mk({ strokeWidth: 500 })).ok).toBe(false);
+    expect(validateDocument(mk({ onclick: "x()" })).ok).toBe(false);
+  });
 });

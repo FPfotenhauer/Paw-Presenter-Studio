@@ -37,9 +37,8 @@ test.describe("Neue Präsentation und Werkzeugleiste", () => {
     await page.getByTestId("new-name").fill("Frisch");
     await page.getByTestId("new-start-content").check();
     await page.getByTestId("new-create").click();
-    await page.getByTestId("tab-tools").click();
-    await page.getByTestId("toolbar-add-scene").click();
     await page.getByTestId("tab-scenes").click();
+    await page.getByTestId("add-scene").click();
     await expect(page.locator("[data-testid='scene-list'] li")).toHaveCount(2);
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export").click()]);
     const file = testInfo.outputPath("frisch.html");
@@ -84,11 +83,9 @@ test.describe("Neue Präsentation und Werkzeugleiste", () => {
     expect(inToolbar).toBe(false);
   });
 
-  test("„Szene hinzufügen“ im Reiter Werkzeuge wirkt in der Präsentation; in der Vorschau gibt es die Seitenleiste nicht", async ({ page }) => {
+  test("„Szene hinzufügen“ wirkt auch bei gewählter Präsentation; in der Vorschau gibt es die Seitenleiste nicht", async ({ page }) => {
     await page.locator("[data-testid='presentation-link']").click();
-    await page.getByTestId("tab-tools").click();
-    await page.getByTestId("toolbar-add-scene").click();
-    await page.getByTestId("tab-scenes").click();
+    await page.getByTestId("add-scene").click();
     await expect(page.locator("[data-testid='scene-list'] li")).toHaveCount(4);
     await page.getByTestId("mode-preview").click();
     await expect(page.getByTestId("tab-tools")).toHaveCount(0);

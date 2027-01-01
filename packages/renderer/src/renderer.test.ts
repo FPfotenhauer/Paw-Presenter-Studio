@@ -109,4 +109,24 @@ describe("renderScene", () => {
     const { document: d } = createSampleProject();
     expect(renderScene(ctx(), d.scenes[1]!).outerHTML).toBe(renderScene(ctx(), d.scenes[1]!).outerHTML);
   });
+
+  it("rendert Formen als SVG mit Token-Farben; ohne Textalternative für Screenreader ausgeblendet", () => {
+    const { document: d } = createSampleProject();
+    const scene = structuredClone(d.scenes[0]!);
+    const base = { rect: { x: 0, y: 0, width: 200, height: 100 }, zIndex: 5 };
+    scene.elements.push(
+      { id: "s1", type: "shape", shape: "ellipse", fillToken: "color.surface", strokeToken: "color.text", strokeWidth: 4, alt: "Kreis", ...base },
+      { id: "s2", type: "shape", shape: "arrow", strokeToken: "color.text", strokeWidth: 8, ...base },
+      { id: "s3", type: "shape", shape: "triangle", fillToken: "color.text", strokeWidth: 0, ...base },
+    );
+    const root = renderScene(ctx(), scene);
+    const s1 = root.querySelector<HTMLElement>('[data-element-id="s1"]')!;
+    expect(s1.getAttribute("role")).toBe("img");
+    expect(s1.getAttribute("aria-label")).toBe("Kreis");
+    expect(s1.querySelector("ellipse")?.getAttribute("fill")).toBe(d.designSnapshot.pack.tokens["color.surface"]);
+    const s2 = root.querySelector<HTMLElement>('[data-element-id="s2"]')!;
+    expect(s2.getAttribute("aria-hidden")).toBe("true");
+    expect(s2.querySelectorAll("line, polygon")).toHaveLength(2);
+    expect(root.querySelector('[data-element-id="s3"] polygon')?.getAttribute("stroke")).toBe("none");
+  });
 });

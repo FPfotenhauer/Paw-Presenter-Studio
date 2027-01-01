@@ -99,6 +99,35 @@ describe("Dokument-Commands", () => {
     expect(applyCommand(base(), { type: "DeleteScene", sceneId: "nope" }).ok).toBe(false);
   });
 
+  it("Formen: einfügen, Eigenschaften ändern, Tokens prüfen und beim Paketwechsel bereinigen", () => {
+    const doc = base();
+    const sceneId = doc.scenes[0]!.id;
+    const rect = ok(applyCommand(doc, { type: "AddElement", sceneId, element: { kind: "shape", shape: "rectangle" } }));
+    const el = rect.document.scenes[0]!.elements.find((e) => e.id === rect.createdElementId)!;
+    expect(el).toMatchObject({ type: "shape", shape: "rectangle", strokeWidth: 0 });
+    expect(el.type === "shape" && el.fillToken).toBeTruthy();
+    const line = ok(applyCommand(doc, { type: "AddElement", sceneId, element: { kind: "shape", shape: "arrow" } }));
+    const la = line.document.scenes[0]!.elements.find((e) => e.id === line.createdElementId)!;
+    expect(la).toMatchObject({ shape: "arrow", strokeWidth: 8 });
+    expect(la.type === "shape" && la.strokeToken).toBeTruthy();
+
+    const id = rect.createdElementId!;
+    const changed = ok(applyCommand(rect.document, { type: "SetShapeProps", sceneId, elementId: id, patch: { shape: "ellipse", strokeToken: "color.text", strokeWidth: 6, fillToken: null, alt: "Kreis" } }));
+    expect(changed.document.scenes[0]!.elements.find((e) => e.id === id)).toMatchObject({ shape: "ellipse", strokeToken: "color.text", strokeWidth: 6, alt: "Kreis" });
+    expect("fillToken" in changed.document.scenes[0]!.elements.find((e) => e.id === id)!).toBe(false);
+    expect(applyCommand(rect.document, { type: "SetShapeProps", sceneId, elementId: id, patch: { fillToken: "color.nope" } }).ok).toBe(false);
+    const text = doc.scenes[0]!.elements.find((e) => e.type === "text")!;
+    expect(applyCommand(doc, { type: "SetShapeProps", sceneId, elementId: text.id, patch: { strokeWidth: 2 } }).ok).toBe(false);
+    expect(applyCommand(doc, { type: "SetElementTextRole", sceneId, elementId: id, textRole: "body" }).ok).toBe(false);
+
+    // Paketwechsel: nicht vorhandene Farb-Token der Form werden entfernt statt das Dokument zu beschädigen
+    const custom = ok(applyCommand(rect.document, { type: "SetShapeProps", sceneId, elementId: id, patch: { fillToken: "color.accent" } }));
+    const neutral = createNeutralDesignPack();
+    const swapped = ok(applyCommand(custom.document, { type: "ChangeDesignPack", pack: neutral }));
+    const sh = swapped.document.scenes[0]!.elements.find((e) => e.id === id)!;
+    expect(sh.type === "shape" && (sh.fillToken === undefined || sh.fillToken in neutral.tokens)).toBe(true);
+  });
+
   it("SetElementText ändert Text oder Markdown; Bildelemente werden abgelehnt", () => {
     const doc = base();
     const r = ok(applyCommand(doc, { type: "SetElementText", sceneId: "intro", elementId: "intro-title", text: "Neuer Titel" }));

@@ -26,7 +26,14 @@ function assetUrl(id: string): string | undefined {
 }
 
 function elementLabel(element: SceneElement): string {
-  const name = element.type === "text" ? element.content : element.type === "markdown" ? element.source : element.alt;
+  const name =
+    element.type === "text"
+      ? element.content
+      : element.type === "markdown"
+        ? element.source
+        : element.type === "shape"
+          ? t(`app.shape.${element.shape}` as const)
+          : element.alt;
   return t("app.elementBox", { kind: t(`app.kind.${element.type}` as const), name: name.slice(0, 40) });
 }
 

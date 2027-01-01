@@ -10,11 +10,12 @@ import type {
   Scene,
   SceneElement,
   SceneInstance,
+  ShapeElement,
   Navigation,
   ScrollNavigation,
   TimelineStation,
 } from "./types";
-import { CURRENT_SCHEMA_VERSION, PLAYER_DATA_VERSION } from "./types";
+import { CURRENT_SCHEMA_VERSION, PLAYER_DATA_VERSION, SHAPE_KINDS } from "./types";
 import { LIMITS } from "./limits";
 import {
   Collector,
@@ -117,7 +118,26 @@ function readElement(
       ? { id, type: "image", rect, zIndex, assetId, alt, decorative, fit }
       : { id, type: "image", rect, zIndex, assetId, alt, fit };
   }
-  c.add("model.badEnum", `${path}.type`, { allowed: "text, markdown, image" });
+  if (type === "shape") {
+    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "shape", "fillToken", "strokeToken", "strokeWidth", "alt"]);
+    if (!o) return undefined;
+    const id = readId(o, "id", path, c);
+    const rect = readRect(o["rect"], `${path}.rect`, c);
+    const zIndex = readNumber(o, "zIndex", path, c, { min: -LIMITS.maxZIndex, max: LIMITS.maxZIndex, int: true });
+    const shape = readEnum(o, "shape", path, c, SHAPE_KINDS);
+    const fillToken = readString(o, "fillToken", path, c, { optional: true, min: 1, max: 64 });
+    const strokeToken = readString(o, "strokeToken", path, c, { optional: true, min: 1, max: 64 });
+    const strokeWidth = readNumber(o, "strokeWidth", path, c, { min: 0, max: 64 });
+    const alt = readString(o, "alt", path, c, { optional: true, min: 1, max: 500 });
+    if (id) registerId(ids, id, `${path}.id`, c);
+    if (!id || !rect || zIndex === undefined || !shape || strokeWidth === undefined) return undefined;
+    const out: ShapeElement = { id, type: "shape", rect, zIndex, shape, strokeWidth };
+    if (fillToken !== undefined) out.fillToken = fillToken;
+    if (strokeToken !== undefined) out.strokeToken = strokeToken;
+    if (alt !== undefined) out.alt = alt;
+    return out;
+  }
+  c.add("model.badEnum", `${path}.type`, { allowed: "text, markdown, image, shape" });
   return undefined;
 }
 
@@ -309,6 +329,12 @@ function checkReferences(doc: PresentationDocument, c: Collector): void {
       if (el.type === "image") {
         if (!assetIds.has(el.assetId)) {
           c.add("ref.asset", `${ep}.assetId`, { id: el.assetId }, { sceneId: scene.id });
+        }
+      } else if (el.type === "shape") {
+        for (const [key, tok] of [["fillToken", el.fillToken], ["strokeToken", el.strokeToken]] as const) {
+          if (tok !== undefined && (!tok.startsWith("color.") || typeof tokens[tok] !== "string")) {
+            c.add("ref.token", `${ep}.${key}`, { token: tok }, { sceneId: scene.id });
+          }
         }
       } else {
         if (!(el.style.textRole in roles)) {
