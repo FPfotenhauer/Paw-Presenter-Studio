@@ -127,13 +127,14 @@ async function onFile(event: Event): Promise<void> {
         <div v-if="sideTab === 'tools'" id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" data-testid="panel-tools">
           <ToolsPanel
             :can-insert="Boolean(p.selectedScene.value)"
-            :has-element="Boolean(p.selectedScene.value && p.selectedElementId.value)"
+            :selection-count="p.selectedScene.value ? p.selectedElementIds.value.length : 0"
             @insert="onInsert"
             @insert-shape="p.addShape"
-            @order="p.reorderElement"
-            @align="p.alignElement"
-            @duplicate="p.duplicateElement"
-            @delete="p.deleteElement"
+            @order="p.reorderElements"
+            @align="p.alignElements"
+            @distribute="p.distributeElements"
+            @duplicate="p.duplicateElements"
+            @delete="p.deleteElements"
           />
         </div>
         <div v-else id="panel-scenes" role="tabpanel" aria-labelledby="tab-scenes" data-testid="panel-scenes">
@@ -154,8 +155,8 @@ async function onFile(event: Event): Promise<void> {
           :document="p.document.value"
           :assets="p.assets.value"
           :scene="p.selectedScene.value"
-          :selected-element-id="p.selectedElementId.value"
-          @select="p.selectElement"
+          :selected-element-ids="p.selectedElementIds.value"
+          @select="p.selectElements"
           @command="p.dispatch"
         />
         <p v-else class="hint">{{ t("app.presentationNoScene") }}</p>
@@ -167,9 +168,9 @@ async function onFile(event: Event): Promise<void> {
             :scene="p.selectedScene.value"
             :pack="p.document.value.designSnapshot.pack"
             :document="p.document.value"
-            :selected-element-id="p.selectedElementId.value"
+            :selected-element-ids="p.selectedElementIds.value"
             @command="p.dispatch"
-            @select="p.selectElement"
+            @select="(id) => p.selectElements(id ? [id] : [])"
           />
         </template>
         <template v-else>

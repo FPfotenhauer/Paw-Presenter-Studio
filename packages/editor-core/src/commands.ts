@@ -37,12 +37,17 @@ export type Command =
       patch: { shape?: ShapeKind; fillToken?: string | null; strokeToken?: string | null; strokeWidth?: number; alt?: string | null };
     }
   | { type: "RemoveElement"; sceneId: Id; elementId: Id }
-  /** Kopie mit neuer ID, leicht versetzt, oberste Ebene, in der Lesereihenfolge direkt hinter dem Original. */
-  | { type: "DuplicateElement"; sceneId: Id; elementId: Id }
-  /** Ändert die Stapelreihenfolge (zIndex); die Lesereihenfolge bleibt unberührt. */
-  | { type: "ReorderElement"; sceneId: Id; elementId: Id; action: ElementOrderAction }
-  /** Richtet ein Element an der Szene aus (Rand oder Mitte). */
-  | { type: "AlignElement"; sceneId: Id; elementId: Id; align: ElementAlign }
+  /** Setzt mehrere Rechtecke in einem Schritt (Gruppenverschieben/-skalieren). */
+  | { type: "SetElementRects"; sceneId: Id; rects: { elementId: Id; rect: Rect }[] }
+  | { type: "RemoveElements"; sceneId: Id; elementIds: Id[] }
+  /** Kopien mit neuen IDs, leicht versetzt, oberste Ebenen, in der Lesereihenfolge hinter dem jeweiligen Original. */
+  | { type: "DuplicateElements"; sceneId: Id; elementIds: Id[] }
+  /** Ändert die Stapelreihenfolge (zIndex) der Auswahl; relative Reihenfolge bleibt, die Lesereihenfolge bleibt unberührt. */
+  | { type: "ReorderElements"; sceneId: Id; elementIds: Id[]; action: ElementOrderAction }
+  /** Richtet aus: an der Szene oder (ab zwei Elementen) an der Umrandung der Auswahl. */
+  | { type: "AlignElements"; sceneId: Id; elementIds: Id[]; align: ElementAlign; relativeTo: "scene" | "selection" }
+  /** Verteilt ab drei Elementen gleichmäßig; äußerste Elemente bleiben stehen. */
+  | { type: "DistributeElements"; sceneId: Id; elementIds: Id[]; axis: "horizontal" | "vertical" }
   | { type: "UpdateTimelineStation"; stationId: Id; label?: string; date?: string }
   | { type: "MoveTimelineStation"; stationId: Id; delta: -1 | 1 }
   | { type: "RemoveTimelineStation"; stationId: Id }
@@ -58,7 +63,7 @@ export type ElementOrderAction = "front" | "forward" | "backward" | "back";
 export type ElementAlign = "left" | "centerH" | "right" | "top" | "middleV" | "bottom";
 
 export type CommandResult =
-  | { ok: true; document: PresentationDocument; createdSceneId?: Id; createdElementId?: Id }
+  | { ok: true; document: PresentationDocument; createdSceneId?: Id; createdElementId?: Id; createdElementIds?: Id[] }
   | { ok: false; diagnostics: Diagnostic[] };
 
 function fail(code: string, path: string, params?: Record<string, string | number>): CommandResult {
@@ -109,6 +114,7 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
   const taken = allIds(doc);
   let createdSceneId: Id | undefined;
   let createdElementId: Id | undefined;
+  let createdElementIds: Id[] | undefined;
 
   switch (command.type) {
     case "AddScene": {
@@ -422,49 +428,108 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
       }
       break;
     }
-    case "DuplicateElement":
-    case "ReorderElement":
-    case "AlignElement": {
+    case "SetElementRects":
+    case "RemoveElements":
+    case "DuplicateElements":
+    case "ReorderElements":
+    case "AlignElements":
+    case "DistributeElements": {
       const scene = doc.scenes.find((sc) => sc.id === command.sceneId);
-      const el = scene?.elements.find((e) => e.id === command.elementId);
-      if (!scene || !el) return fail("cmd.unknownElement", "elementId", { id: command.elementId });
-      if (command.type === "DuplicateElement") {
-        const copy = structuredClone(el);
-        copy.id = createId(`el-${el.type}`, taken);
-        taken.add(copy.id);
-        copy.rect = {
-          ...el.rect,
-          x: Math.max(0, Math.min(el.rect.x + 40, Math.max(0, doc.size.width - el.rect.width))),
-          y: Math.max(0, Math.min(el.rect.y + 40, Math.max(0, doc.size.height - el.rect.height))),
-        };
-        copy.zIndex = Math.max(...scene.elements.map((e) => e.zIndex)) + 1;
-        scene.elements.push(copy);
-        const at = scene.readingOrder.indexOf(el.id);
-        scene.readingOrder.splice(at >= 0 ? at + 1 : scene.readingOrder.length, 0, copy.id);
-        createdElementId = copy.id;
-      } else if (command.type === "ReorderElement") {
-        // Stapel normalisieren (0..n-1, Gleichstand nach Listenposition), dann das Element verschieben.
-        const stack = scene.elements.map((e, i) => ({ e, i })).sort((a, b) => a.e.zIndex - b.e.zIndex || a.i - b.i).map((x) => x.e);
-        const from = stack.indexOf(el);
-        const to = command.action === "front" ? stack.length - 1 : command.action === "back" ? 0 : Math.max(0, Math.min(stack.length - 1, from + (command.action === "forward" ? 1 : -1)));
-        if (to === from) return { ok: true, document: source };
-        stack.splice(from, 1);
-        stack.splice(to, 0, el);
+      if (!scene) return fail("cmd.unknownScene", "sceneId", { id: command.sceneId });
+      const wanted = command.type === "SetElementRects" ? command.rects.map((r) => r.elementId) : command.elementIds;
+      const unique = [...new Set(wanted)];
+      const picked = scene.elements.filter((e) => unique.includes(e.id));
+      if (picked.length === 0 || picked.length !== unique.length) {
+        return fail("cmd.unknownElement", "elementIds", { id: unique.find((id) => !scene.elements.some((e) => e.id === id)) ?? "" });
+      }
+      if (command.type === "SetElementRects") {
+        for (const { elementId, rect } of command.rects) {
+          const el = picked.find((e) => e.id === elementId);
+          if (el) el.rect = { ...rect };
+        }
+      } else if (command.type === "RemoveElements") {
+        scene.elements = scene.elements.filter((e) => !unique.includes(e.id));
+        scene.readingOrder = scene.readingOrder.filter((r) => !unique.includes(r));
+      } else if (command.type === "DuplicateElements") {
+        const top = Math.max(...scene.elements.map((e) => e.zIndex));
+        const created: Id[] = [];
+        // in Stapelreihenfolge kopieren, damit die Kopien dieselbe relative Reihenfolge behalten
+        [...picked].sort((a, b) => a.zIndex - b.zIndex).forEach((el, k) => {
+          const copy = structuredClone(el);
+          copy.id = createId(`el-${el.type}`, taken);
+          taken.add(copy.id);
+          copy.rect = {
+            ...el.rect,
+            x: Math.max(0, Math.min(el.rect.x + 40, Math.max(0, doc.size.width - el.rect.width))),
+            y: Math.max(0, Math.min(el.rect.y + 40, Math.max(0, doc.size.height - el.rect.height))),
+          };
+          copy.zIndex = top + 1 + k;
+          scene.elements.push(copy);
+          const at = scene.readingOrder.indexOf(el.id);
+          scene.readingOrder.splice(at >= 0 ? at + 1 : scene.readingOrder.length, 0, copy.id);
+          created.push(copy.id);
+        });
+        createdElementIds = created;
+        if (created.length === 1) createdElementId = created[0];
+      } else if (command.type === "ReorderElements") {
+        // Stapel normalisieren (0..n-1, Gleichstand nach Listenposition), dann die Auswahl verschieben.
+        let stack = scene.elements.map((e, i) => ({ e, i })).sort((a, b) => a.e.zIndex - b.e.zIndex || a.i - b.i).map((x) => x.e);
+        const before = stack.map((e) => e.id).join();
+        const isSel = (e: SceneElement): boolean => unique.includes(e.id);
+        if (command.action === "front") stack = [...stack.filter((e) => !isSel(e)), ...stack.filter(isSel)];
+        else if (command.action === "back") stack = [...stack.filter(isSel), ...stack.filter((e) => !isSel(e))];
+        else if (command.action === "forward") {
+          for (let i = stack.length - 2; i >= 0; i -= 1) {
+            const cur = stack[i];
+            const next = stack[i + 1];
+            if (cur && next && isSel(cur) && !isSel(next)) [stack[i], stack[i + 1]] = [next, cur];
+          }
+        } else {
+          for (let i = 1; i < stack.length; i += 1) {
+            const cur = stack[i];
+            const prev = stack[i - 1];
+            if (cur && prev && isSel(cur) && !isSel(prev)) [stack[i - 1], stack[i]] = [cur, prev];
+          }
+        }
+        if (stack.map((e) => e.id).join() === before && stack.every((e, k) => e.zIndex === k)) return { ok: true, document: source };
         stack.forEach((e, k) => {
           e.zIndex = k;
         });
-      } else {
-        const r = el.rect;
-        switch (command.align) {
-          case "left": r.x = 0; break;
-          case "centerH": r.x = Math.round((doc.size.width - r.width) / 2); break;
-          case "right": r.x = doc.size.width - r.width; break;
-          case "top": r.y = 0; break;
-          case "middleV": r.y = Math.round((doc.size.height - r.height) / 2); break;
-          case "bottom": r.y = doc.size.height - r.height; break;
+      } else if (command.type === "AlignElements") {
+        const sel = command.relativeTo === "selection" && picked.length >= 2;
+        const minX = sel ? Math.min(...picked.map((e) => e.rect.x)) : 0;
+        const maxX = sel ? Math.max(...picked.map((e) => e.rect.x + e.rect.width)) : doc.size.width;
+        const minY = sel ? Math.min(...picked.map((e) => e.rect.y)) : 0;
+        const maxY = sel ? Math.max(...picked.map((e) => e.rect.y + e.rect.height)) : doc.size.height;
+        for (const { rect: r } of picked) {
+          switch (command.align) {
+            case "left": r.x = minX; break;
+            case "centerH": r.x = Math.round((minX + maxX - r.width) / 2); break;
+            case "right": r.x = maxX - r.width; break;
+            case "top": r.y = minY; break;
+            case "middleV": r.y = Math.round((minY + maxY - r.height) / 2); break;
+            case "bottom": r.y = maxY - r.height; break;
+          }
+          r.x = Math.max(0, r.x);
+          r.y = Math.max(0, r.y);
         }
-        r.x = Math.max(0, r.x);
-        r.y = Math.max(0, r.y);
+      } else {
+        if (picked.length < 3) return fail("cmd.needThree", "elementIds", { count: picked.length });
+        const h = command.axis === "horizontal";
+        const sorted = [...picked].sort((a, b) => (h ? a.rect.x - b.rect.x : a.rect.y - b.rect.y));
+        const first = sorted[0];
+        const last = sorted[sorted.length - 1];
+        if (!first || !last) return fail("cmd.unknownElement", "elementIds");
+        const start = h ? first.rect.x : first.rect.y;
+        const end = h ? last.rect.x + last.rect.width : last.rect.y + last.rect.height;
+        const total = sorted.reduce((sum, e) => sum + (h ? e.rect.width : e.rect.height), 0);
+        const gap = (end - start - total) / (sorted.length - 1);
+        let pos = start;
+        for (const e of sorted) {
+          if (h) e.rect.x = Math.max(0, Math.round(pos));
+          else e.rect.y = Math.max(0, Math.round(pos));
+          pos += (h ? e.rect.width : e.rect.height) + gap;
+        }
       }
       break;
     }
@@ -540,5 +605,6 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
   const out: CommandResult = { ok: true, document: checked.value };
   if (createdSceneId !== undefined) out.createdSceneId = createdSceneId;
   if (createdElementId !== undefined) out.createdElementId = createdElementId;
+  if (createdElementIds !== undefined) out.createdElementIds = createdElementIds;
   return out;
 }

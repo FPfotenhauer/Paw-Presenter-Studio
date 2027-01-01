@@ -61,7 +61,10 @@ const designLibrary = shallowRef<DesignChoice[]>([
 const lastImportedDesign = ref<number | undefined>(undefined);
 
 /** Ausgewähltes Element der aktuellen Szene (UI-Zustand, nicht Teil des Dokuments). */
-const selectedElementId = ref<Id | undefined>(undefined);
+/** Mehrfachauswahl von Elementen der gewählten Szene (Reihenfolge = Auswahlreihenfolge). */
+const selectedElementIds = ref<Id[]>([]);
+/** Nur gesetzt, wenn genau ein Element gewählt ist (Einzelbearbeitung im Eigenschaften-Panel). */
+const selectedElementId = computed<Id | undefined>(() => (selectedElementIds.value.length === 1 ? selectedElementIds.value[0] : undefined));
 
 /** Zielgröße (logische Einheiten), in die neu platzierte Bilder passen. */
 const IMAGE_BOX = { width: 1200, height: 720 } as const;
@@ -122,12 +125,14 @@ export function useProject() {
   const selectedScene = computed(() => document.value.scenes.find((s) => s.id === selectedSceneId.value));
 
   function select(sceneId: Id | undefined): void {
-    if (sceneId !== selectedSceneId.value) selectedElementId.value = undefined;
+    if (sceneId !== selectedSceneId.value) selectedElementIds.value = [];
     selectedSceneId.value = sceneId;
   }
 
-  function selectElement(id: Id | undefined): void {
-    selectedElementId.value = id;
+  function selectElements(ids: Id[]): void {
+    const next = [...new Set(ids)];
+    const cur = selectedElementIds.value;
+    if (next.length !== cur.length || next.some((id, i) => id !== cur[i])) selectedElementIds.value = next;
   }
 
   function dispatch(command: Command): boolean {
@@ -140,10 +145,10 @@ export function useProject() {
     document.value = result.document;
     dirty.value = true;
     if (result.createdSceneId) select(result.createdSceneId);
-    if (result.createdElementId) selectedElementId.value = result.createdElementId;
-    if (selectedElementId.value && !document.value.scenes.some((sc) => sc.elements.some((e) => e.id === selectedElementId.value))) {
-      selectedElementId.value = undefined;
-    }
+    if (result.createdElementIds) selectedElementIds.value = result.createdElementIds;
+    else if (result.createdElementId) selectedElementIds.value = [result.createdElementId];
+    const existing = new Set(document.value.scenes.flatMap((sc) => sc.elements.map((e) => e.id)));
+    if (selectedElementIds.value.some((id) => !existing.has(id))) selectedElementIds.value = selectedElementIds.value.filter((id) => existing.has(id));
     exportOutcome.value = undefined;
     return true;
   }
@@ -181,17 +186,19 @@ export function useProject() {
     return dispatch({ type: "AddElement", sceneId: scene.id, element: { kind } });
   }
 
-  /** Aktionen auf dem gewählten Element (Anordnen, Ausrichten, Duplizieren, Löschen). */
-  function onSelectedElement(make: (sceneId: Id, elementId: Id) => Command): boolean {
+  /** Aktionen auf der Elementauswahl (Anordnen, Ausrichten, Verteilen, Duplizieren, Löschen). */
+  function onSelection(make: (sceneId: Id, elementIds: Id[]) => Command, min = 1): boolean {
     const scene = selectedScene.value;
-    const id = selectedElementId.value;
-    if (!scene || !id) return false;
-    return dispatch(make(scene.id, id));
+    const ids = selectedElementIds.value;
+    if (!scene || ids.length < min) return false;
+    return dispatch(make(scene.id, [...ids]));
   }
-  const reorderElement = (action: ElementOrderAction): boolean => onSelectedElement((sceneId, elementId) => ({ type: "ReorderElement", sceneId, elementId, action }));
-  const alignElement = (align: ElementAlign): boolean => onSelectedElement((sceneId, elementId) => ({ type: "AlignElement", sceneId, elementId, align }));
-  const duplicateElement = (): boolean => onSelectedElement((sceneId, elementId) => ({ type: "DuplicateElement", sceneId, elementId }));
-  const deleteElement = (): boolean => onSelectedElement((sceneId, elementId) => ({ type: "RemoveElement", sceneId, elementId }));
+  const reorderElements = (action: ElementOrderAction): boolean => onSelection((sceneId, elementIds) => ({ type: "ReorderElements", sceneId, elementIds, action }));
+  const alignElements = (align: ElementAlign, relativeTo: "scene" | "selection"): boolean =>
+    onSelection((sceneId, elementIds) => ({ type: "AlignElements", sceneId, elementIds, align, relativeTo }));
+  const distributeElements = (axis: "horizontal" | "vertical"): boolean => onSelection((sceneId, elementIds) => ({ type: "DistributeElements", sceneId, elementIds, axis }), 3);
+  const duplicateElements = (): boolean => onSelection((sceneId, elementIds) => ({ type: "DuplicateElements", sceneId, elementIds }));
+  const deleteElements = (): boolean => onSelection((sceneId, elementIds) => ({ type: "RemoveElements", sceneId, elementIds }));
 
   /** Fügt eine Grundform in die gewählte Szene ein. */
   function addShape(shape: ShapeKind): boolean {
@@ -370,13 +377,15 @@ export function useProject() {
     selectedSceneId,
     selectedScene,
     selectedElementId,
-    selectElement,
+    selectedElementIds,
+    selectElements,
     addElement,
     addShape,
-    reorderElement,
-    alignElement,
-    duplicateElement,
-    deleteElement,
+    reorderElements,
+    alignElements,
+    distributeElements,
+    duplicateElements,
+    deleteElements,
     addImageFile,
     messages,
     exportOutcome,

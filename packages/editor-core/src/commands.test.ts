@@ -142,16 +142,16 @@ describe("Dokument-Commands", () => {
     const stack = () => [...doc.scenes[0]!.elements].sort((x, y) => x.zIndex - y.zIndex).map((e) => e.id);
     expect(stack().slice(-2)).toEqual([a, b]);
 
-    doc = ok(applyCommand(doc, { type: "ReorderElement", sceneId, elementId: a, action: "front" })).document;
+    doc = ok(applyCommand(doc, { type: "ReorderElements", sceneId, elementIds: [a], action: "front" })).document;
     expect(stack().at(-1)).toBe(a);
-    doc = ok(applyCommand(doc, { type: "ReorderElement", sceneId, elementId: a, action: "backward" })).document;
+    doc = ok(applyCommand(doc, { type: "ReorderElements", sceneId, elementIds: [a], action: "backward" })).document;
     expect(stack().slice(-2)).toEqual([a, b]);
-    doc = ok(applyCommand(doc, { type: "ReorderElement", sceneId, elementId: b, action: "back" })).document;
+    doc = ok(applyCommand(doc, { type: "ReorderElements", sceneId, elementIds: [b], action: "back" })).document;
     expect(stack()[0]).toBe(b);
     expect(new Set(doc.scenes[0]!.elements.map((e) => e.zIndex)).size).toBe(doc.scenes[0]!.elements.length); // lückenlos, eindeutig
     expect(z(b)).toBe(0);
     // Schon ganz vorn/hinten: unverändert, Lesereihenfolge nie angetastet
-    const same = applyCommand(doc, { type: "ReorderElement", sceneId, elementId: b, action: "back" });
+    const same = applyCommand(doc, { type: "ReorderElements", sceneId, elementIds: [b], action: "back" });
     expect(same).toMatchObject({ ok: true, document: doc });
     expect(doc.scenes[0]!.readingOrder.at(-1)).toBe(b);
 
@@ -165,11 +165,11 @@ describe("Dokument-Commands", () => {
       ["bottom", (r: ReturnType<typeof rectOf>) => r.y + r.height === height],
       ["middleV", (r: ReturnType<typeof rectOf>) => Math.abs(r.y + r.height / 2 - height / 2) <= 0.5],
     ] as const) {
-      doc = ok(applyCommand(doc, { type: "AlignElement", sceneId, elementId: a, align })).document;
+      doc = ok(applyCommand(doc, { type: "AlignElements", sceneId, elementIds: [a], align, relativeTo: "scene" })).document;
       expect(check(rectOf(a))).toBe(true);
     }
 
-    const dup = ok(applyCommand(doc, { type: "DuplicateElement", sceneId, elementId: a }));
+    const dup = ok(applyCommand(doc, { type: "DuplicateElements", sceneId, elementIds: [a] }));
     const copy = dup.document.scenes[0]!.elements.find((e) => e.id === dup.createdElementId)!;
     expect(copy.id).not.toBe(a);
     expect(copy.type).toBe("shape");
@@ -177,7 +177,69 @@ describe("Dokument-Commands", () => {
     const order = dup.document.scenes[0]!.readingOrder;
     expect(order[order.indexOf(a) + 1]).toBe(copy.id);
     expect(copy.rect.x).toBeLessThanOrEqual(width - copy.rect.width);
-    expect(applyCommand(doc, { type: "DuplicateElement", sceneId, elementId: "nope" }).ok).toBe(false);
+    expect(applyCommand(doc, { type: "DuplicateElements", sceneId, elementIds: ["nope"] }).ok).toBe(false);
+  });
+
+  it("Mehrfachauswahl: Gruppenverschieben, -löschen, -duplizieren, Anordnen, Ausrichten und Verteilen", () => {
+    let doc = base();
+    const sceneId = doc.scenes[0]!.id;
+    const ids: string[] = [];
+    for (const [k, shape] of (["rectangle", "ellipse", "triangle", "rectangle"] as const).entries()) {
+      const r = ok(applyCommand(doc, { type: "AddElement", sceneId, element: { kind: "shape", shape }, rect: { x: 100 + k * 300, y: 100 + k * 50, width: 100 + k * 20, height: 80 } }));
+      doc = r.document;
+      ids.push(r.createdElementId!);
+    }
+    const [a, b, c, d] = ids as [string, string, string, string];
+    const el = (id: string) => doc.scenes[0]!.elements.find((e) => e.id === id)!;
+    const stack = () => [...doc.scenes[0]!.elements].sort((x, y) => x.zIndex - y.zIndex).map((e) => e.id);
+
+    // Gruppenverschieben in einem Schritt; unbekannte ID lehnt alles ab
+    doc = ok(applyCommand(doc, { type: "SetElementRects", sceneId, rects: [a, b].map((id) => ({ elementId: id, rect: { ...el(id).rect, y: 500 } })) })).document;
+    expect([el(a).rect.y, el(b).rect.y]).toEqual([500, 500]);
+    expect(applyCommand(doc, { type: "SetElementRects", sceneId, rects: [{ elementId: "nope", rect: el(a).rect }] }).ok).toBe(false);
+
+    // Ausrichten an der Auswahl: linke Kante der gewählten = kleinstes x
+    const minX = Math.min(el(b).rect.x, el(c).rect.x);
+    doc = ok(applyCommand(doc, { type: "AlignElements", sceneId, elementIds: [b, c], align: "left", relativeTo: "selection" })).document;
+    expect([el(b).rect.x, el(c).rect.x]).toEqual([minX, minX]);
+    doc = ok(applyCommand(doc, { type: "AlignElements", sceneId, elementIds: [b, c], align: "bottom", relativeTo: "selection" })).document;
+    expect(el(b).rect.y + el(b).rect.height).toBe(el(c).rect.y + el(c).rect.height);
+    // Ein Element mit „selection“ richtet an der Szene aus
+    doc = ok(applyCommand(doc, { type: "AlignElements", sceneId, elementIds: [a], align: "left", relativeTo: "selection" })).document;
+    expect(el(a).rect.x).toBe(0);
+
+    // Verteilen: gleiche Abstände, Außenkanten fix; weniger als drei abgelehnt
+    doc = ok(applyCommand(doc, { type: "SetElementRects", sceneId, rects: [
+      { elementId: a, rect: { x: 0, y: 100, width: 100, height: 50 } },
+      { elementId: b, rect: { x: 150, y: 100, width: 100, height: 50 } },
+      { elementId: c, rect: { x: 900, y: 100, width: 100, height: 50 } },
+    ] })).document;
+    doc = ok(applyCommand(doc, { type: "DistributeElements", sceneId, elementIds: [a, b, c], axis: "horizontal" })).document;
+    expect([el(a).rect.x, el(b).rect.x, el(c).rect.x]).toEqual([0, 450, 900]);
+    expect(applyCommand(doc, { type: "DistributeElements", sceneId, elementIds: [a, b], axis: "horizontal" }).ok).toBe(false);
+
+    // Anordnen der Gruppe behält die relative Reihenfolge
+    doc = ok(applyCommand(doc, { type: "ReorderElements", sceneId, elementIds: [a, c], action: "back" })).document;
+    expect(stack().slice(0, 2)).toEqual([a, c]);
+    doc = ok(applyCommand(doc, { type: "ReorderElements", sceneId, elementIds: [a, c], action: "forward" })).document;
+    expect(stack().indexOf(a)).toBeLessThan(stack().indexOf(c));
+    doc = ok(applyCommand(doc, { type: "ReorderElements", sceneId, elementIds: [b, d], action: "front" })).document;
+    expect(stack().slice(-2)).toEqual([b, d]);
+    expect(new Set(doc.scenes[0]!.elements.map((e) => e.zIndex)).size).toBe(doc.scenes[0]!.elements.length);
+
+    // Duplizieren der Gruppe: neue IDs, gleiche relative Reihenfolge obenauf
+    const dup = ok(applyCommand(doc, { type: "DuplicateElements", sceneId, elementIds: [b, a] }));
+    expect(dup.createdElementIds).toHaveLength(2);
+    expect(dup.document.scenes[0]!.elements).toHaveLength(doc.scenes[0]!.elements.length + 2);
+    const copies = dup.createdElementIds!;
+    const top = [...dup.document.scenes[0]!.elements].sort((x, y) => x.zIndex - y.zIndex).slice(-2).map((e) => e.id);
+    expect(top).toEqual(copies);
+
+    // Löschen der Gruppe
+    const del = ok(applyCommand(doc, { type: "RemoveElements", sceneId, elementIds: [a, b] }));
+    expect(del.document.scenes[0]!.elements.some((e) => e.id === a || e.id === b)).toBe(false);
+    expect(del.document.scenes[0]!.readingOrder.includes(a)).toBe(false);
+    expect(applyCommand(doc, { type: "RemoveElements", sceneId, elementIds: [] }).ok).toBe(false);
   });
 
   it("SetElementText ändert Text oder Markdown; Bildelemente werden abgelehnt", () => {

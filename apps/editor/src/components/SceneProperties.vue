@@ -6,13 +6,14 @@ import type { Command } from "@pps/editor-core";
 import { t } from "../i18n/de";
 import ScenePlacement from "./ScenePlacement.vue";
 
-const props = defineProps<{ scene: Scene; pack: DesignPack; document: PresentationDocument; selectedElementId?: string | undefined }>();
+const props = defineProps<{ scene: Scene; pack: DesignPack; document: PresentationDocument; selectedElementIds?: string[] }>();
 const emit = defineEmits<{ command: [command: Command]; select: [id: string | undefined] }>();
 
 const colorTokens = computed(() => Object.keys(props.pack.tokens).filter((k) => k.startsWith("color.")));
 const layoutName = computed(() => props.pack.templates.find((tpl) => tpl.id === props.scene.layoutRef)?.name);
 
-const selected = computed(() => props.scene.elements.find((e) => e.id === props.selectedElementId));
+const selectedIds = computed(() => props.selectedElementIds ?? []);
+const selected = computed(() => (selectedIds.value.length === 1 ? props.scene.elements.find((e) => e.id === selectedIds.value[0]) : undefined));
 
 function text(event: Event): string {
   return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
@@ -49,8 +50,13 @@ function setRect(key: keyof Rect, event: Event): void {
     <ScenePlacement :document="document" :scene="scene" @command="emit('command', $event)" />
     <section class="selected-element" :aria-label="t('app.selected')" data-testid="selected-element">
       <h3>{{ t("app.selected") }}</h3>
-      <p v-if="!selected" class="hint" data-testid="selected-none">{{ t("app.selectedNone") }}</p>
-      <template v-else>
+      <p v-if="selectedIds.length === 0" class="hint" data-testid="selected-none">{{ t("app.selectedNone") }}</p>
+      <template v-else-if="selectedIds.length > 1">
+        <p data-testid="selected-many">{{ t("app.selectedMany", { count: selectedIds.length }) }}</p>
+        <p class="hint">{{ t("app.selectedManyHint") }}</p>
+        <button type="button" class="btn small" data-testid="sel-delete-all" @click="emit('command', { type: 'RemoveElements', sceneId: scene.id, elementIds: [...selectedIds] })">{{ t("app.elementDeleteMany", { count: selectedIds.length }) }}</button>
+      </template>
+      <template v-else-if="selected">
         <div class="grid4">
           <label class="field"><span>{{ t("app.elementX") }}</span><input type="number" step="10" :value="selected.rect.x" data-testid="sel-x" @change="setRect('x', $event)" /></label>
           <label class="field"><span>{{ t("app.elementY") }}</span><input type="number" step="10" :value="selected.rect.y" data-testid="sel-y" @change="setRect('y', $event)" /></label>
@@ -113,7 +119,7 @@ function setRect(key: keyof Rect, event: Event): void {
         <button type="button" class="btn small" data-testid="sel-delete" @click="emit('command', { type: 'RemoveElement', sceneId: scene.id, elementId: selected.id })">{{ t("app.elementDelete") }}</button>
       </template>
     </section>
-    <div v-for="el in scene.elements" :key="el.id" class="element" :class="{ selected: el.id === selectedElementId }" @focusin="emit('select', el.id)">
+    <div v-for="el in scene.elements" :key="el.id" class="element" :class="{ selected: selectedIds.includes(el.id) }" @focusin="emit('select', el.id)">
       <template v-if="el.type === 'text'">
         <label class="field">
           <span>{{ t("app.elementText") }} ({{ el.style.textRole }})</span>

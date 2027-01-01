@@ -2,14 +2,16 @@
 import type { ShapeKind } from "@pps/model";
 import type { ElementAlign, ElementOrderAction } from "@pps/editor-core";
 import { SHAPE_KINDS } from "@pps/model";
+import { computed, ref } from "vue";
 import { t, type MessageKey } from "../i18n/de";
 
-defineProps<{ canInsert: boolean; hasElement: boolean }>();
+const props = defineProps<{ canInsert: boolean; selectionCount: number }>();
 const emit = defineEmits<{
   insert: [kind: "text" | "markdown" | "image"];
   insertShape: [shape: ShapeKind];
   order: [action: ElementOrderAction];
-  align: [align: ElementAlign];
+  align: [align: ElementAlign, relativeTo: "scene" | "selection"];
+  distribute: [axis: "horizontal" | "vertical"];
   duplicate: [];
   delete: [];
 }>();
@@ -35,9 +37,16 @@ const ICON = {
   top: "M3 4h18M7 8v12h4V8zM14 8v7h4V8z",
   middleV: "M3 12h18M7 5v14h4V5zM14 8v8h4V8z",
   bottom: "M3 20h18M7 4v12h4V4zM14 9v7h4V9z",
+  distributeH: "M4 3v18M20 3v18M9 7h6v10H9z",
+  distributeV: "M3 4h18M3 20h18M7 9h10v6H7z",
   duplicate: "M9 9h11v11H9zM5 15H4V4h11v1",
   trash: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6",
 } as const;
+
+const hasElement = computed(() => props.selectionCount >= 1);
+const multi = computed(() => props.selectionCount >= 2);
+const alignTo = ref<"scene" | "selection">("selection");
+const effectiveAlignTo = computed(() => (multi.value ? alignTo.value : "scene"));
 
 const ORDERS: ElementOrderAction[] = ["front", "forward", "backward", "back"];
 const ALIGNS: ElementAlign[] = ["left", "centerH", "right", "top", "middleV", "bottom"];
@@ -133,9 +142,24 @@ const shapeKeys: Record<ShapeKind, MessageKey> = {
         :data-testid="`align-${a}`"
         :title="t(`app.align.${a}` as const)"
         :aria-label="t(`app.align.${a}` as const)"
-        @click="emit('align', a)"
+        @click="emit('align', a, effectiveAlignTo)"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON[a]" /></svg>
+      </button>
+    </div>
+    <div v-if="multi" class="tool-row align-options">
+      <label class="field inline">
+        <span>{{ t("app.alignTo") }}</span>
+        <select v-model="alignTo" data-testid="align-to">
+          <option value="selection">{{ t("app.alignToSelection") }}</option>
+          <option value="scene">{{ t("app.alignToScene") }}</option>
+        </select>
+      </label>
+      <button type="button" class="tool icon-only" :disabled="selectionCount < 3" data-testid="distribute-horizontal" :title="selectionCount < 3 ? t('app.tools.needThree') : t('app.distribute.horizontal')" :aria-label="t('app.distribute.horizontal')" @click="emit('distribute', 'horizontal')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.distributeH" /></svg>
+      </button>
+      <button type="button" class="tool icon-only" :disabled="selectionCount < 3" data-testid="distribute-vertical" :title="selectionCount < 3 ? t('app.tools.needThree') : t('app.distribute.vertical')" :aria-label="t('app.distribute.vertical')" @click="emit('distribute', 'vertical')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.distributeV" /></svg>
       </button>
     </div>
     <p v-if="canInsert && !hasElement" class="hint" data-testid="tools-need-element">{{ t("app.tools.needElement") }}</p>

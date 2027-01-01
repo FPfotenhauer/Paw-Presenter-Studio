@@ -7,8 +7,8 @@ import { allAssetDescriptors } from "@pps/model";
 import type { Command } from "@pps/editor-core";
 import { t } from "../i18n/de";
 
-const props = defineProps<{ document: PresentationDocument; assets: AssetStore; scene: Scene; selectedElementId?: string | undefined }>();
-const emit = defineEmits<{ select: [id: string | undefined]; command: [command: Command] }>();
+const props = defineProps<{ document: PresentationDocument; assets: AssetStore; scene: Scene; selectedElementIds?: string[] }>();
+const emit = defineEmits<{ select: [ids: string[]]; command: [command: Command] }>();
 
 const MIN_SIZE = 20;
 const KEY_STEP = 10;
@@ -44,15 +44,29 @@ function placeBox(box: HTMLElement, rect: Rect): void {
   box.style.height = `${rect.height}px`;
 }
 
-function commit(element: SceneElement, rect: Rect): void {
-  const next = {
+function normalize(rect: Rect): Rect {
+  return {
     x: Math.round(rect.x),
     y: Math.round(rect.y),
     width: Math.max(MIN_SIZE, Math.round(rect.width)),
     height: Math.max(MIN_SIZE, Math.round(rect.height)),
   };
-  emit("command", { type: "SetElementRect", sceneId: props.scene.id, elementId: element.id, rect: next });
 }
+
+function commitRects(items: { id: string; rect: Rect }[]): void {
+  emit("command", { type: "SetElementRects", sceneId: props.scene.id, rects: items.map((i) => ({ elementId: i.id, rect: normalize(i.rect) })) });
+}
+
+/** Lokaler Stand der Auswahl: gilt sofort, auch bevor die Props nach dem Emit nachziehen. */
+let sel: string[] = [];
+function setSel(ids: string[]): void {
+  sel = [...new Set(ids)];
+  updateSelection();
+  emit("select", [...sel]);
+}
+const isAdditive = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): boolean => e.shiftKey || e.ctrlKey || e.metaKey;
+const rectOfId = (id: string): Rect | undefined => props.scene.elements.find((e) => e.id === id)?.rect;
+const boxOf = (id: string): HTMLElement | null => overlay?.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(id)}"]`) ?? null;
 
 /** Bearbeitungsebene über der Szene: wählbare, verschiebbare und skalierbare Boxen in logischen Koordinaten. */
 function buildOverlay(d: Document): HTMLElement {
@@ -60,9 +74,48 @@ function buildOverlay(d: Document): HTMLElement {
   layer.className = "edit-overlay";
   layer.style.width = `${props.document.size.width}px`;
   layer.style.height = `${props.document.size.height}px`;
+  // Leere Fläche: Gummiband-Auswahl (Umschalt/Strg ergänzt die Auswahl), ein einfacher Klick hebt sie auf.
+  let band: { x0: number; y0: number; base: string[]; el: HTMLElement; moved: boolean } | undefined;
+  const logical = (e: PointerEvent): { x: number; y: number } => {
+    const r = layer.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
+  };
   layer.addEventListener("pointerdown", (e) => {
-    if (e.target === layer) emit("select", undefined);
+    if (e.target !== layer || e.button !== 0) return;
+    const p = logical(e);
+    const el = d.createElement("div");
+    el.className = "edit-marquee";
+    el.setAttribute("aria-hidden", "true");
+    layer.appendChild(el);
+    band = { x0: p.x, y0: p.y, base: isAdditive(e) ? [...sel] : [], el, moved: false };
+    layer.setPointerCapture(e.pointerId);
+    e.preventDefault();
   });
+  layer.addEventListener("pointermove", (e) => {
+    if (!band) return;
+    const p = logical(e);
+    const x = Math.min(band.x0, p.x);
+    const y = Math.min(band.y0, p.y);
+    const w = Math.abs(p.x - band.x0);
+    const h = Math.abs(p.y - band.y0);
+    if (w + h > 4) band.moved = true;
+    band.el.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+    if (!band.moved) return;
+    const hit = props.scene.elements.filter((el) => el.rect.x < x + w && x < el.rect.x + el.rect.width && el.rect.y < y + h && y < el.rect.y + el.rect.height).map((el) => el.id);
+    sel = [...new Set([...band.base, ...hit])];
+    updateSelection();
+  });
+  const endBand = (e: PointerEvent): void => {
+    if (!band) return;
+    const done = band;
+    band = undefined;
+    done.el.remove();
+    if (layer.hasPointerCapture(e.pointerId)) layer.releasePointerCapture(e.pointerId);
+    setSel(done.moved ? sel : done.base);
+  };
+  layer.addEventListener("pointerup", endBand);
+  layer.addEventListener("pointercancel", endBand);
+
   const ordered = [...props.scene.elements].sort((a, b) => a.zIndex - b.zIndex);
   for (const element of ordered) {
     const box = d.createElement("div");
@@ -80,18 +133,29 @@ function buildOverlay(d: Document): HTMLElement {
     handle.setAttribute("aria-hidden", "true");
     box.appendChild(handle);
 
-    let drag: { mode: "move" | "resize"; startX: number; startY: number; rect: Rect; current: Rect } | undefined;
+    // Verschieben bewegt die ganze Auswahl; Skalieren gilt nur für das Element am Griff.
+    let drag: { mode: "move" | "resize"; startX: number; startY: number; items: { id: string; rect: Rect }[]; current: Map<string, Rect>; collapse: boolean } | undefined;
     box.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
-      emit("select", element.id);
+      const resizing = e.target === handle;
+      if (isAdditive(e) && !resizing) {
+        const wasSelected = sel.includes(element.id);
+        setSel(wasSelected ? sel.filter((id) => id !== element.id) : [...sel, element.id]);
+        if (!wasSelected) box.focus();
+        e.preventDefault();
+        return;
+      }
+      let collapse = false;
+      if (resizing) setSel([element.id]);
+      else if (!sel.includes(element.id)) setSel([element.id]);
+      else collapse = sel.length > 1; // Klick ohne Ziehen auf ein Mitglied der Auswahl wählt nur dieses
       box.focus();
-      drag = {
-        mode: e.target === handle ? "resize" : "move",
-        startX: e.clientX,
-        startY: e.clientY,
-        rect: { ...element.rect },
-        current: { ...element.rect },
-      };
+      const ids = resizing ? [element.id] : [...sel];
+      const items = ids.flatMap((id) => {
+        const r = rectOfId(id);
+        return r ? [{ id, rect: { ...r } }] : [];
+      });
+      drag = { mode: resizing ? "resize" : "move", startX: e.clientX, startY: e.clientY, items, current: new Map(items.map((i) => [i.id, { ...i.rect }])), collapse };
       box.setPointerCapture(e.pointerId);
       e.preventDefault();
     });
@@ -99,48 +163,71 @@ function buildOverlay(d: Document): HTMLElement {
       if (!drag) return;
       const dx = (e.clientX - drag.startX) / scale;
       const dy = (e.clientY - drag.startY) / scale;
-      drag.current =
-        drag.mode === "move"
-          ? { ...drag.rect, x: drag.rect.x + dx, y: drag.rect.y + dy }
-          : { ...drag.rect, width: Math.max(MIN_SIZE, drag.rect.width + dx), height: Math.max(MIN_SIZE, drag.rect.height + dy) };
-      placeBox(box, drag.current);
+      for (const item of drag.items) {
+        const next =
+          drag.mode === "move"
+            ? { ...item.rect, x: item.rect.x + dx, y: item.rect.y + dy }
+            : { ...item.rect, width: Math.max(MIN_SIZE, item.rect.width + dx), height: Math.max(MIN_SIZE, item.rect.height + dy) };
+        drag.current.set(item.id, next);
+        const b = boxOf(item.id);
+        if (b) placeBox(b, next);
+      }
     });
     const end = (e: PointerEvent): void => {
       if (!drag) return;
       const finished = drag;
       drag = undefined;
       if (box.hasPointerCapture(e.pointerId)) box.releasePointerCapture(e.pointerId);
-      const moved = Math.abs(finished.current.x - finished.rect.x) + Math.abs(finished.current.y - finished.rect.y) +
-        Math.abs(finished.current.width - finished.rect.width) + Math.abs(finished.current.height - finished.rect.height);
-      if (moved >= 1) commit(element, finished.current);
+      const changed = finished.items.filter((i) => {
+        const c = finished.current.get(i.id) ?? i.rect;
+        return Math.abs(c.x - i.rect.x) + Math.abs(c.y - i.rect.y) + Math.abs(c.width - i.rect.width) + Math.abs(c.height - i.rect.height) >= 1;
+      });
+      if (changed.length > 0) commitRects(changed.map((i) => ({ id: i.id, rect: finished.current.get(i.id) ?? i.rect })));
+      else if (finished.collapse) setSel([element.id]);
     };
     box.addEventListener("pointerup", end);
     box.addEventListener("pointercancel", (e) => {
-      if (drag) placeBox(box, drag.rect);
+      if (drag) for (const i of drag.items) {
+        const b = boxOf(i.id);
+        if (b) placeBox(b, i.rect);
+      }
       drag = undefined;
       if (box.hasPointerCapture(e.pointerId)) box.releasePointerCapture(e.pointerId);
     });
-    box.addEventListener("focus", () => emit("select", element.id));
+    box.addEventListener("focus", () => {
+      if (!sel.includes(element.id)) setSel([element.id]);
+    });
     box.addEventListener("keydown", (e) => {
-      const r = element.rect;
+      const ctrl = e.ctrlKey || e.metaKey;
       const step = e.altKey ? 1 : KEY_STEP;
       const delta: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
       const d2 = delta[e.key];
+      const ids = sel.includes(element.id) ? sel : [element.id];
       if (d2) {
         e.preventDefault();
-        if (e.shiftKey) commit(element, { ...r, width: r.width + d2[0], height: r.height + d2[1] });
-        else commit(element, { ...r, x: r.x + d2[0], y: r.y + d2[1] });
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+        const items = ids.flatMap((id) => {
+          const r = rectOfId(id);
+          if (!r) return [];
+          return [{ id, rect: e.shiftKey ? { ...r, width: r.width + d2[0], height: r.height + d2[1] } : { ...r, x: r.x + d2[0], y: r.y + d2[1] } }];
+        });
+        commitRects(items);
+      } else if (ctrl && e.key.toLowerCase() === "a") {
         e.preventDefault();
-        emit("command", { type: "DuplicateElement", sceneId: props.scene.id, elementId: element.id });
-      } else if ((e.ctrlKey || e.metaKey) && (e.code === "BracketRight" || e.code === "BracketLeft")) {
+        setSel(props.scene.elements.map((el) => el.id));
+      } else if (ctrl && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        emit("command", { type: "DuplicateElements", sceneId: props.scene.id, elementIds: [...ids] });
+      } else if (ctrl && (e.code === "BracketRight" || e.code === "BracketLeft")) {
         e.preventDefault();
         const up = e.code === "BracketRight";
         const action = e.shiftKey ? (up ? "front" : "back") : up ? "forward" : "backward";
-        emit("command", { type: "ReorderElement", sceneId: props.scene.id, elementId: element.id, action });
+        emit("command", { type: "ReorderElements", sceneId: props.scene.id, elementIds: [...ids], action });
       } else if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
-        emit("command", { type: "RemoveElement", sceneId: props.scene.id, elementId: element.id });
+        emit("command", { type: "RemoveElements", sceneId: props.scene.id, elementIds: [...ids] });
+      } else if (e.key === "Escape" && sel.length > 0) {
+        e.preventDefault();
+        setSel([]);
       }
     });
     layer.appendChild(box);
@@ -150,7 +237,7 @@ function buildOverlay(d: Document): HTMLElement {
 
 function updateSelection(): void {
   for (const box of overlay?.querySelectorAll<HTMLElement>(".edit-box") ?? []) {
-    const selected = box.dataset["elementId"] === props.selectedElementId;
+    const selected = sel.includes(box.dataset["elementId"] ?? "");
     box.classList.toggle("selected", selected);
     box.setAttribute("aria-pressed", String(selected));
   }
@@ -209,7 +296,14 @@ onMounted(() => {
 });
 onBeforeUnmount(() => observer?.disconnect());
 watch(() => [props.document, props.scene, props.assets], draw);
-watch(() => props.selectedElementId, updateSelection);
+watch(
+  () => props.selectedElementIds,
+  (ids) => {
+    sel = [...(ids ?? [])];
+    updateSelection();
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
