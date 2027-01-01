@@ -7,6 +7,8 @@ export interface RenderContext {
   doc: Document;
   design: DesignPack;
   size: Size;
+  /** Standard-Hintergrund der Präsentation für Szenen ohne eigenen Hintergrund. */
+  defaultBackgroundToken?: string | undefined;
   /** Liefert die geprüfte, eingebettete URL eines Assets. */
   resolveAssetUrl(assetId: string): string | undefined;
 }
@@ -189,7 +191,7 @@ export function renderScene(ctx: RenderContext, scene: Scene): HTMLElement {
   root.setAttribute("data-scene-id", scene.id);
   root.style.width = `${ctx.size.width}px`;
   root.style.height = `${ctx.size.height}px`;
-  root.style.backgroundColor = resolveSceneBackground(ctx.design, scene);
+  root.style.backgroundColor = resolveSceneBackground(ctx.design, scene, ctx.defaultBackgroundToken);
 
   // DOM-Reihenfolge = zugängliche Lesereihenfolge; Ebenen laufen getrennt über z-index.
   const byId = new Map(scene.elements.map((e) => [e.id, e]));

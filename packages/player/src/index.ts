@@ -4,4 +4,4 @@ export { routeKey, type PlayerAction, type KeyInfo } from "./keys";
 export * as camera from "./camera";
 export * as boardNav from "./board-nav";
 export * as scrollNav from "./scroll-nav";
-export type { SectionViewState } from "./controller";
+export type { NavigationViewState } from "./controller";

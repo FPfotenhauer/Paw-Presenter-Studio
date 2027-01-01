@@ -9,13 +9,12 @@ export class Collector {
     code: string,
     path: string,
     params?: Record<string, string | number>,
-    extra: Partial<Pick<Diagnostic, "sceneId" | "sectionId" | "ruleId" | "severity">> = {},
+    extra: Partial<Pick<Diagnostic, "sceneId" | "ruleId" | "severity">> = {},
   ): void {
     const severity: Severity = extra.severity ?? "error";
     const d: Diagnostic = { code, severity, path };
     if (params) d.params = params;
     if (extra.sceneId) d.sceneId = extra.sceneId;
-    if (extra.sectionId) d.sectionId = extra.sectionId;
     if (extra.ruleId) d.ruleId = extra.ruleId;
     this.items.push(d);
   }

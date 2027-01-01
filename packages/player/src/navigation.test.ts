@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSampleProject } from "@pps/examples";
-import type { BoardSection } from "@pps/model";
+import type { BoardNavigation } from "@pps/model";
 import {
   goToPathIndex,
   initialBoardState,
@@ -18,9 +18,9 @@ import { currentSceneIndex, nextSceneIndex, previousSceneIndex, scrollProgress }
 
 const vp = { width: 1280, height: 720 };
 function board(): BoardContext {
-  const doc = createSampleProject().document;
-  const section = doc.sections.find((s): s is BoardSection => s.mode === "board")!;
-  return { section, reference: doc.size };
+  const doc = createSampleProject("board").document;
+  const nav = doc.navigation as BoardNavigation;
+  return { nav, reference: doc.size };
 }
 
 describe("Boardpfad und freie Navigation (B-04, B-05)", () => {
@@ -28,29 +28,29 @@ describe("Boardpfad und freie Navigation (B-04, B-05)", () => {
     const ctx = board();
     let s = initialBoardState(ctx, vp);
     expect(s.pathIndex).toBe(0);
-    expect(s.camera).toEqual(cameraFromFocus(ctx.section.focusPoints[0]!));
+    expect(s.camera).toEqual(cameraFromFocus(ctx.nav.focusPoints[0]!));
     for (const expected of [1, 2]) {
       const r = nextPathPoint(ctx, s);
       expect(r.moved).toBe(true);
       s = r.state;
       expect(s.pathIndex).toBe(expected);
-      expect(s.camera).toEqual(cameraFromFocus(ctx.section.focusPoints[expected]!));
+      expect(s.camera).toEqual(cameraFromFocus(ctx.nav.focusPoints[expected]!));
     }
     const end = nextPathPoint(ctx, s);
-    expect(end).toMatchObject({ moved: false, reason: "at-section-boundary" });
+    expect(end).toMatchObject({ moved: false, reason: "at-boundary" });
     for (const expected of [1, 0]) {
       s = previousPathPoint(ctx, s).state;
       expect(s.pathIndex).toBe(expected);
     }
-    expect(previousPathPoint(ctx, s)).toMatchObject({ moved: false, reason: "at-section-boundary" });
+    expect(previousPathPoint(ctx, s)).toMatchObject({ moved: false, reason: "at-boundary" });
   });
 
   it("Pfadreihenfolge folgt der gespeicherten Liste, nicht den Koordinaten", () => {
     const ctx = board();
-    ctx.section = { ...ctx.section, path: ["f3", "f1", "f2"] };
+    ctx.nav = { ...ctx.nav, path: ["f3", "f1", "f2"] };
     const s = initialBoardState(ctx, vp);
-    expect(s.camera).toEqual(cameraFromFocus(ctx.section.focusPoints[2]!));
-    expect(nextPathPoint(ctx, s).state.camera).toEqual(cameraFromFocus(ctx.section.focusPoints[0]!));
+    expect(s.camera).toEqual(cameraFromFocus(ctx.nav.focusPoints[2]!));
+    expect(nextPathPoint(ctx, s).state.camera).toEqual(cameraFromFocus(ctx.nav.focusPoints[0]!));
   });
 
   it("freie Exploration ändert nur die Kamera; „Zum Pfad“ führt zum letzten Pfadpunkt zurück", () => {
@@ -88,7 +88,7 @@ describe("Boardpfad und freie Navigation (B-04, B-05)", () => {
 
   it("leerer Pfad erzeugt keinen unauflösbaren Zustand", () => {
     const ctx = board();
-    ctx.section = { ...ctx.section, path: [] };
+    ctx.nav = { ...ctx.nav, path: [] };
     const s = initialBoardState(ctx, vp);
     expect(nextPathPoint(ctx, s)).toMatchObject({ moved: false, reason: "empty-path" });
     expect(returnToPath(ctx, s).moved).toBe(false);

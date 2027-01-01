@@ -25,7 +25,7 @@ describe("Projekt ohne Designpaket", () => {
     expect(checkDesign(doc)).toEqual([]);
     const title = createPresentation({ id: "p-t", title: "Titel", start: "title" });
     expect(title.ok && title.value.scenes[0]!.elements[0]).toMatchObject({ content: "Titel" });
-    expect(applyCommand(doc, { type: "AddScene", sectionId: "section-1" }).ok).toBe(true);
+    expect(applyCommand(doc, { type: "AddScene" }).ok).toBe(true);
   });
 });
 

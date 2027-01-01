@@ -31,10 +31,8 @@ if (!initial.ok) throw new Error("Die leere Startpräsentation ist ungültig.");
 const document = shallowRef<PresentationDocument>(initial.value);
 const assets = shallowRef<AssetStore>(new Map());
 const mode = ref<EditorMode>("edit");
-const selection = ref<{ sectionId: Id; sceneId: Id | undefined }>({
-  sectionId: initial.value.sections[0]?.id ?? "",
-  sceneId: initial.value.scenes[0]?.id,
-});
+/** Gewählte Szene; `undefined` bedeutet: die Präsentation selbst ist gewählt (UI-Zustand, nicht im Dokument). */
+const selectedSceneId = ref<Id | undefined>(initial.value.scenes[0]?.id);
 const messages = ref<Message[]>([]);
 const exportOutcome = ref<ExportOutcome | undefined>(undefined);
 /** Zählt abgelehnte Änderungen; die Eigenschaftsfelder werden dann neu aufgebaut und zeigen wieder den Dokumentwert. */
@@ -115,12 +113,11 @@ function fileSlug(title: string): string {
 
 export function useProject() {
   const diagnostics = computed(() => checkDesign(document.value));
-  const selectedSection = computed(() => document.value.sections.find((s) => s.id === selection.value.sectionId));
-  const selectedScene = computed(() => document.value.scenes.find((s) => s.id === selection.value.sceneId));
+  const selectedScene = computed(() => document.value.scenes.find((s) => s.id === selectedSceneId.value));
 
-  function select(sectionId: Id, sceneId: Id | undefined): void {
-    if (sceneId !== selection.value.sceneId) selectedElementId.value = undefined;
-    selection.value = { sectionId, sceneId };
+  function select(sceneId: Id | undefined): void {
+    if (sceneId !== selectedSceneId.value) selectedElementId.value = undefined;
+    selectedSceneId.value = sceneId;
   }
 
   function selectElement(id: Id | undefined): void {
@@ -136,7 +133,7 @@ export function useProject() {
     }
     document.value = result.document;
     dirty.value = true;
-    if (result.createdSceneId) select(selection.value.sectionId, result.createdSceneId);
+    if (result.createdSceneId) select(result.createdSceneId);
     if (result.createdElementId) selectedElementId.value = result.createdElementId;
     if (selectedElementId.value && !document.value.scenes.some((sc) => sc.elements.some((e) => e.id === selectedElementId.value))) {
       selectedElementId.value = undefined;
@@ -175,9 +172,26 @@ export function useProject() {
     const sample = createSampleProject();
     document.value = sample.document;
     assets.value = sample.assets;
-    select(sample.document.sections[0]?.id ?? "", sample.document.scenes[0]?.id);
+    select(sample.document.scenes[0]?.id);
     exportOutcome.value = undefined;
     dirty.value = false;
+  }
+
+  /** Wechselt das Designpaket des Projekts ausdrücklich (CD-07); Paket-Assets werden mit ausgetauscht. */
+  function changeDesign(index: number): boolean {
+    const choice = designChoices[index];
+    if (!choice) return false;
+    const oldAssets = assets.value;
+    if (!dispatch({ type: "ChangeDesignPack", pack: choice.pack })) return false;
+    const next = new Map<string, Uint8Array>();
+    for (const a of document.value.assets) {
+      const bytes = oldAssets.get(a.id);
+      if (bytes) next.set(a.id, bytes);
+    }
+    for (const [id, bytes] of choice.assets()) next.set(id, bytes);
+    assets.value = next;
+    say("info", t("app.designChanged", { name: choice.pack.name }));
+    return true;
   }
 
   /** Legt ein neues Projekt aus Titel, Designpaket und Startfolie an (P-01). Gibt `true` bei Erfolg zurück. */
@@ -191,7 +205,7 @@ export function useProject() {
     }
     document.value = result.value;
     assets.value = choice.assets();
-    select("section-1", result.value.scenes[0]?.id);
+    select(result.value.scenes[0]?.id);
     exportOutcome.value = undefined;
     mode.value = "edit";
     dirty.value = false;
@@ -220,7 +234,7 @@ export function useProject() {
     if (!loaded.ok) return sayDiagnostics("app.loadFailed", loaded.diagnostics);
     document.value = loaded.value.document;
     assets.value = loaded.value.assets;
-    select(loaded.value.document.sections[0]?.id ?? "", loaded.value.document.scenes[0]?.id);
+    select(loaded.value.document.scenes[0]?.id);
     exportOutcome.value = undefined;
     dirty.value = false;
     say("info", t("app.loaded"));
@@ -246,8 +260,7 @@ export function useProject() {
     document,
     assets,
     mode,
-    selection,
-    selectedSection,
+    selectedSceneId,
     selectedScene,
     selectedElementId,
     selectElement,
@@ -259,6 +272,7 @@ export function useProject() {
     dirty,
     designChoices,
     createNew,
+    changeDesign,
     diagnostics,
     playerBundleAvailable: playerBundle.length > 0,
     select,

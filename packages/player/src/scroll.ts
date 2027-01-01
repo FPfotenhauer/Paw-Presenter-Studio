@@ -1,13 +1,13 @@
-import type { ScrollSection } from "@pps/model";
+import type { ScrollNavigation } from "@pps/model";
 import { createSceneFrame, renderScene, type SceneFrame } from "@pps/renderer";
-import type { ControllerContext, NavigationResult, SectionController, SectionViewState } from "./controller";
+import type { ControllerContext, NavigationResult, NavigationController, NavigationViewState } from "./controller";
 import type { PlayerAction } from "./keys";
 import { t } from "./messages";
 import { currentSceneIndex, nextSceneIndex, previousSceneIndex, scrollProgress } from "./scroll-nav";
 
 const MAX_COLUMN = 1280;
 
-export function createScrollController(ctx: ControllerContext, section: ScrollSection): SectionController {
+export function createScrollController(ctx: ControllerContext, nav: ScrollNavigation): NavigationController {
   let container: HTMLElement | undefined;
   let strip: HTMLElement | undefined;
   let bar: HTMLElement | undefined;
@@ -70,8 +70,8 @@ export function createScrollController(ctx: ControllerContext, section: ScrollSe
       container.classList.add("pps-scroll");
       container.setAttribute("tabindex", "0");
       container.setAttribute("role", "region");
-      container.setAttribute("aria-label", `${section.title} – ${t("player.scrollRegion")}`);
-      container.setAttribute("data-section-mode", "scroll");
+      container.setAttribute("aria-label", `${ctx.title} – ${t("player.scrollRegion")}`);
+      container.setAttribute("data-navigation-mode", "scroll");
 
       strip = ctx.doc.createElement("div");
       strip.classList.add("pps-scroll-strip");
@@ -88,8 +88,8 @@ export function createScrollController(ctx: ControllerContext, section: ScrollSe
       column = ctx.doc.createElement("div");
       column.classList.add("pps-column");
 
-      const stationByInstance = new Map(section.timeline?.stations.map((s) => [s.instanceId, s]));
-      section.instances.forEach((instance) => {
+      const stationByInstance = new Map(nav.timeline?.stations.map((s) => [s.instanceId, s]));
+      nav.instances.forEach((instance) => {
         const scene = ctx.scenes.get(instance.sceneId);
         if (!scene) return;
         const item = ctx.doc.createElement("div");
@@ -135,7 +135,7 @@ export function createScrollController(ctx: ControllerContext, section: ScrollSe
       if (items.length === 0) {
         const empty = ctx.doc.createElement("p");
         empty.classList.add("pps-empty");
-        empty.textContent = t("player.emptySection");
+        empty.textContent = t("player.emptyPresentation");
         column.appendChild(empty);
       }
       container.appendChild(strip);
@@ -163,14 +163,14 @@ export function createScrollController(ctx: ControllerContext, section: ScrollSe
     next(): NavigationResult {
       if (!container) return "not-applicable";
       const i = nextSceneIndex(tops(), container.scrollTop);
-      if (i === undefined) return "at-section-boundary";
+      if (i === undefined) return "at-boundary";
       scrollToIndex(i);
       return "moved";
     },
     previous(): NavigationResult {
       if (!container) return "not-applicable";
       const i = previousSceneIndex(tops(), container.scrollTop);
-      if (i === undefined) return "at-section-boundary";
+      if (i === undefined) return "at-boundary";
       scrollToIndex(i);
       return "moved";
     },
@@ -185,13 +185,13 @@ export function createScrollController(ctx: ControllerContext, section: ScrollSe
       }
       return false;
     },
-    snapshot(): SectionViewState {
+    snapshot(): NavigationViewState {
       if (!container) return { kind: "scroll", index: 0, fraction: 0 };
       const top = tops()[current] ?? 0;
       const h = items[current]?.offsetHeight ?? 1;
       return { kind: "scroll", index: current, fraction: Math.max(0, (container.scrollTop - top) / h) };
     },
-    status: () => (items.length === 0 ? t("player.emptySection") : t("player.sceneStatus", { index: current + 1, total: items.length })),
+    status: () => (items.length === 0 ? t("player.emptyPresentation") : t("player.sceneStatus", { index: current + 1, total: items.length })),
     dispose() {
       observer?.disconnect();
       container?.removeEventListener("scroll", update);

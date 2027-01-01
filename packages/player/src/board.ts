@@ -1,4 +1,4 @@
-import type { BoardSection, Size } from "@pps/model";
+import type { BoardNavigation, Size } from "@pps/model";
 import { createSceneFrame, renderScene } from "@pps/renderer";
 import {
   initialBoardState,
@@ -14,7 +14,7 @@ import {
   type BoardNavState,
 } from "./board-nav";
 import { worldTransform } from "./camera";
-import type { ControllerContext, NavigationResult, SectionController, SectionViewState } from "./controller";
+import type { ControllerContext, NavigationResult, NavigationController, NavigationViewState } from "./controller";
 import type { PlayerAction } from "./keys";
 import { t } from "./messages";
 
@@ -22,8 +22,8 @@ const PAN_STEP = 0.15;
 const ZOOM_STEP = 1.25;
 const DRAG_THRESHOLD = 4;
 
-export function createBoardController(ctx: ControllerContext, section: BoardSection): SectionController {
-  const boardCtx: BoardContext = { section, reference: ctx.size };
+export function createBoardController(ctx: ControllerContext, nav: BoardNavigation): NavigationController {
+  const boardCtx: BoardContext = { nav, reference: ctx.size };
   let host: HTMLElement | undefined;
   let board: HTMLElement | undefined;
   let world: HTMLElement | undefined;
@@ -56,7 +56,7 @@ export function createBoardController(ctx: ControllerContext, section: BoardSect
   }
 
   function move(result: BoardMoveResult): NavigationResult {
-    if (!result.moved) return result.reason === "at-section-boundary" ? "at-section-boundary" : "not-applicable";
+    if (!result.moved) return result.reason === "at-boundary" ? "at-boundary" : "not-applicable";
     set(result.state, true);
     return "moved";
   }
@@ -90,7 +90,7 @@ export function createBoardController(ctx: ControllerContext, section: BoardSect
     const col = ctx.doc.createElement("div");
     col.classList.add("pps-column");
     const frames = [] as ReturnType<typeof createSceneFrame>[];
-    for (const placement of section.placements) {
+    for (const placement of nav.placements) {
       const scene = ctx.scenes.get(placement.sceneId);
       if (!scene) continue;
       const item = ctx.doc.createElement("div");
@@ -214,11 +214,11 @@ export function createBoardController(ctx: ControllerContext, section: BoardSect
       board.classList.add("pps-board");
       board.setAttribute("tabindex", "0");
       board.setAttribute("role", "region");
-      board.setAttribute("aria-label", `${section.title} – ${t("player.boardRegion")}`);
-      board.setAttribute("data-section-mode", "board");
+      board.setAttribute("aria-label", `${ctx.title} – ${t("player.boardRegion")}`);
+      board.setAttribute("data-navigation-mode", "board");
       world = ctx.doc.createElement("div");
       world.classList.add("pps-world");
-      for (const p of section.placements) {
+      for (const p of nav.placements) {
         const scene = ctx.scenes.get(p.sceneId);
         if (!scene) continue;
         const wrap = ctx.doc.createElement("div");
@@ -286,7 +286,7 @@ export function createBoardController(ctx: ControllerContext, section: BoardSect
           move(goToPathIndex(boardCtx, state, 0));
           return true;
         case "last":
-          move(goToPathIndex(boardCtx, state, section.path.length - 1));
+          move(goToPathIndex(boardCtx, state, nav.path.length - 1));
           return true;
         case "pan-left":
           set(panFree(boardCtx, state, viewport, stepX, 0), false);
@@ -316,12 +316,12 @@ export function createBoardController(ctx: ControllerContext, section: BoardSect
           return false;
       }
     },
-    snapshot: (): SectionViewState => ({ kind: "board", nav: state, linear: linearMode }),
+    snapshot: (): NavigationViewState => ({ kind: "board", nav: state, linear: linearMode }),
     status() {
-      const total = section.path.length;
-      if (total === 0) return t("player.emptySection");
+      const total = nav.path.length;
+      if (total === 0) return t("player.emptyPresentation");
       if (state.mode === "free") return t("player.boardFree", { index: state.pathIndex + 1, total });
-      const label = section.focusPoints.find((f) => f.id === section.path[state.pathIndex])?.label ?? "";
+      const label = nav.focusPoints.find((f) => f.id === nav.path[state.pathIndex])?.label ?? "";
       return t("player.boardStatus", { index: state.pathIndex + 1, total, label });
     },
     dispose() {

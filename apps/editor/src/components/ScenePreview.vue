@@ -153,6 +153,7 @@ function draw(): void {
       doc: el.ownerDocument,
       design: props.document.designSnapshot.pack,
       size: props.document.size,
+      defaultBackgroundToken: props.document.background?.token,
       resolveAssetUrl: assetUrl,
     },
     props.scene,

@@ -11,7 +11,6 @@ export const playerCss = `
 .pps-player{display:flex;flex-direction:column;height:100%;background:#14171a;color:#f2f4f5}
 .pps-player :focus-visible{outline:3px solid #ffbf47;outline-offset:2px}
 .pps-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.4rem .75rem;background:#1f2429;border-bottom:1px solid #333b42}
-.pps-sections{display:flex;flex-wrap:wrap;gap:.25rem;margin:0;padding:0;list-style:none}
 .pps-btn{font:inherit;color:inherit;background:#2b3238;border:1px solid #4a545d;border-radius:.35rem;padding:.35rem .7rem;min-height:2.25rem;cursor:pointer}
 .pps-btn:hover{background:#38414a}
 .pps-btn[aria-current="true"],.pps-btn[aria-pressed="true"]{background:#0e5a3f;border-color:#3fb98a}

@@ -39,38 +39,33 @@ Die Anwendung soll kein Nachbau eines bestehenden Präsentationsprogramms sein. 
 
 | Begriff | Bedeutung |
 |---|---|
-| Präsentation | Dokument mit Metadaten, Designreferenz, Szenen, Abschnitten, Medien und optionalen Navigationspfaden |
+| Präsentation | Dokument mit Metadaten, Designreferenz, Szenen, Navigation, Medien und optionalen Navigationspfaden |
 | Szene | Wiederverwendbare Inhaltseinheit, z. B. Titelfläche, Grafik, Kapitelbeginn oder Folie |
 | Element | Bearbeitbarer Inhalt innerhalb einer Szene (Text, Markdown, Bild, Form usw.) |
-| Abschnitt | Gruppe von Szenen mit eigenem Navigationsmodus |
+| Navigation | Wie die Szenen der Präsentation durchlaufen werden: Folien, Scroll (mit optionaler Timeline) oder Board (mit Kamerapfad). Jede Präsentation hat **genau eine** Navigation mit beliebig vielen Szenen, der Modus ist wählbar (ADR-012). Der frühere Begriff „Abschnitt“ entfällt |
 | Folienmodus | Diskreter Wechsel zwischen Szenen |
 | Scrollmodus | Kontinuierliches Scrollen durch geordnete Szenen, vertikal (MVP) oder horizontal (Ausbaustufe) |
 | Boardmodus | Räumliche Anordnung von Szenen; der Viewport wird geschwenkt und gezoomt |
 | Kameraposition / Fokuspunkt | Gespeicherter Ausschnitt des Boards, optional mit Zoom und einem Titel |
-| Pfad | Geordnete Folge von Szenen bzw. Kamerapositionen innerhalb eines Abschnitts |
+| Pfad | Geordnete Folge von Szenen bzw. Kamerapositionen innerhalb der Navigation |
 | Timeline | Inhaltliche und visuelle Anordnung von Stationen in zeitlicher oder definierter Reihenfolge; kein eigener technischer Player |
 | Designpaket | Importierbare, versionierte Zusammenstellung von Design-Tokens, Layoutvorlagen, Markenmedien und Regeln |
 | Design-Snapshot | Im Projekt eingebettete, fixierte Fassung der verwendeten Gestaltungsvorgaben |
 
 ### 2.1 Navigation als zusammenhängende Präsentation
 
-Eine Präsentation kann mehrere Abschnitte mit unterschiedlichen Modi enthalten. Beispiel:
+Eine Präsentation hat **genau eine Navigation** mit beliebig vielen Szenen; deren Modus (Folien, Scroll oder Board) ist wählbar und lässt sich wechseln, ohne Szenen zu verlieren. Gemischte Abläufe aus mehreren Teilen mit unterschiedlichen Modi (früher: Folien → Scroll → Board → Folie) gehören damit nicht mehr zum MVP; die Entscheidung des Projektverantwortlichen ist in ADR-012 festgehalten und kann später zurückgenommen werden.
 
-1. Einstieg mit drei klassischen Folien.
-2. Übergang in eine vertikal scrollbare Entwicklungsgeschichte.
-3. Sprung zu einem Architekturboard mit gespeicherten Blickpunkten.
-4. Rückkehr zu einer klassischen Abschlussfolie.
-
-Der Präsentator kann das Board frei verschieben und zoomen oder einem definierten Pfad folgen. Nach einer freien Erkundung kann er zur letzten geführten Position zurückkehren. Die Reihenfolge der Abschnitte bleibt im MVP linear; interne Sprungziele sind optional. Die Modi dürfen keine voneinander getrennten, nur per Export kombinierbaren Anwendungen sein.
+Der Präsentator kann das Board frei verschieben und zoomen oder einem definierten Pfad folgen. Nach einer freien Erkundung kann er zur letzten geführten Position zurückkehren. Interne Sprungziele sind optional. Die Modi dürfen keine voneinander getrennten, nur per Export kombinierbaren Anwendungen sein.
 
 Eine Timeline kann etwa Ereignisse untereinander im Scrollmodus oder als Stationen auf einem horizontal angelegten Board zeigen. Die Reihenfolge der Stationen ist explizit gespeichert und muss nicht aus geometrischen Positionen oder Datumswerten erraten werden.
 
 ### 2.2 Zusammenspiel der Eingaben
 
-- Klassische Tastatursteuerung: Weiter/Zurück, Anfang/Ende eines Abschnitts sowie definierte Abschnittsnavigation.
-- Scrollabschnitte nutzen natives Browserscrollen; kein globales Abfangen des Mausrads zur Umwandlung in Folienwechsel.
+- Klassische Tastatursteuerung: Weiter/Zurück, Anfang/Ende der Präsentation.
+- Der Scrollmodus nutzt natives Browserscrollen; kein globales Abfangen des Mausrads zur Umwandlung in Folienwechsel.
 - Board: Ziehen auf freier Fläche schwenkt die Ansicht, explizite Zoomsteuerung sowie optional Mausrad-/Pinch-Zoom in der Boardfläche.
-- Das Board hat eine klar erkennbare Steuerung zum Verlassen des Abschnitts; Scrollen bis zum Rand darf nicht die einzige Möglichkeit sein.
+- Das Board hat eine klar erkennbare Steuerung zum Verlassen des Boards (Übersicht, lineare Ansicht); Scrollen bis zum Rand darf nicht die einzige Möglichkeit sein.
 - Elemente mit eigener Interaktion, z. B. Links oder Eingabefelder, erhalten ihre Eingaben vor allgemeinen Navigationsevents.
 - Eine reduzierte Animationsoption sorgt für direkte bzw. stark verkürzte Übergänge.
 
@@ -82,7 +77,7 @@ Eine Timeline kann etwa Ereignisse untereinander im Scrollmodus oder als Station
 
 - Lokaler Einzelplatzeditor ohne Backend.
 - Szeneneditor mit Text, Markdown, Bildern und einfachen Formen.
-- Folien-, vertikaler Scroll- und Boardmodus einschließlich geführtem Boardpfad und Mischpräsentationen.
+- Folien-, vertikaler Scroll- und Boardmodus einschließlich geführtem Boardpfad; je Präsentation eine Navigation mit wählbarem Modus (ADR-012, keine Mischpräsentationen im MVP).
 - Einfache Timeline-Vorlage mit editierbaren Stationen.
 - Importierbare, versionierte Corporate-Design-Pakete mit verpflichtenden Regeln und wiederverwendbaren Layoutvorlagen.
 - Projekt speichern/öffnen, automatischer lokaler Entwurf, Undo/Redo, Präsentationsvorschau und eigenständiger HTML-Export.
@@ -118,7 +113,7 @@ ID und Priorität sind stabil. Der Text beschreibt das zu erreichende Verhalten;
 
 | ID | Prio | Anforderung | Akzeptanzkriterium |
 |---|---|---|---|
-| E-01 | M | Szenen anlegen, duplizieren, löschen, umbenennen und in Abschnitten sortieren | Szenenübersicht und Vorschau zeigen dieselbe Reihenfolge |
+| E-01 | M | Szenen anlegen, duplizieren, löschen, umbenennen und in der Navigation sortieren | Szenenübersicht und Vorschau zeigen dieselbe Reihenfolge |
 | E-02 | M | Text, Überschriften, Bilder und einfache Formen über die Oberfläche einfügen | Elemente erscheinen ohne das Schreiben von Code auf der Szene |
 | E-03 | M | Elemente auswählen, verschieben, skalieren, ausrichten und in Ebenen sortieren | Ein per Drag-and-drop und anschließend per X/Y-Feldern bewegtes Element besitzt die erwartete Position |
 | E-04 | M | Formatierung über Eigenschaften, Design-Tokens und zulässige lokale Stile ändern | Textgröße, Rolle und Farbe wirken im Editor und Export gleich |
@@ -129,14 +124,14 @@ ID und Priorität sind stabil. Der Text beschreibt das zu erreichende Verhalten;
 | E-09 | S | Rich-Text, Tabellen, Diagramme, Mermaid, sichere SVG-Bilder, gruppierte Elemente, Raster und Fanglinien erweitern | Jedes neue Element ist serialisierbar, sicher validierbar und im Export reproduzierbar |
 | E-10 | K | Deklarative interaktive Inhalte und isolierte HTML-Komponenten unterstützen | Fremdcode bleibt isoliert; Netzwerkabhängigkeit und Exportverhalten sind explizit erkennbar |
 
-### 4.3 Abschnitte und klassische Folien
+### 4.3 Navigation und klassische Folien
 
 | ID | Prio | Anforderung | Akzeptanzkriterium |
 |---|---|---|---|
-| N-01 | M | Abschnitte erstellen und einem Navigationsmodus zuordnen | Ein Projekt enthält Folien-, Scroll- und Boardabschnitte |
-| N-02 | M | Klassische Szenen mit Vor/Zurück, Vollbildoption und Positionsanzeige abspielen | Navigation ist per Tastatur und sichtbarer Steuerung möglich; Ende des Abschnitts führt kontrolliert weiter |
-| N-03 | M | Zwischen Abschnitten wechseln, ohne Inhalte zu duplizieren oder die Anwendung zu verlassen | Eine klassische Titelszene führt zu Scrollabschnitt, Board und Schlussfolie |
-| N-04 | M | Zum zuletzt besuchten Abschnittszustand zurückkehren; beim ersten Besuch dessen Startzustand verwenden | Beim Zurückwechseln wird die gespeicherte Scrollposition bzw. Boardkamera wiederhergestellt |
+| N-01 | M | Den Navigationsmodus der Präsentation wählen und wechseln | Folien-, Scroll- und Boardmodus sind wählbar; beim Wechsel bleiben alle Szenen in Reihenfolge erhalten |
+| N-02 | M | Klassische Szenen mit Vor/Zurück, Vollbildoption und Positionsanzeige abspielen | Navigation ist per Tastatur und sichtbarer Steuerung möglich; Ende der Präsentation wird klar gemeldet |
+| N-03 | K | Zwischen mehreren Teilen mit eigenem Modus wechseln (entfällt im MVP, ADR-012) | – |
+| N-04 | K | Zum zuletzt besuchten Zustand eines Teils zurückkehren; beim ersten Besuch dessen Startzustand verwenden | Beim Zurückwechseln wird die gespeicherte Scrollposition bzw. Boardkamera wiederhergestellt |
 | N-05 | M | Einfache diskrete Übergänge ohne Animation oder mit Überblendung anbieten | Bei reduzierter Bewegung erfolgt der Übergang ohne sichtbare Kamerafahrt oder Überblendung |
 | N-06 | S | Sprungmarken, Inhaltsübersicht und Präsentatoransicht mit Notizen ergänzen | Sprungziel ist stabil über Szenen-ID adressierbar |
 | N-07 | K | Optionale nichtlineare Pfade und bedingte Verzweigungen | Navigation validiert alle Ziele und bietet einen Rückweg |
@@ -145,12 +140,12 @@ ID und Priorität sind stabil. Der Text beschreibt das zu erreichende Verhalten;
 
 | ID | Prio | Anforderung | Akzeptanzkriterium |
 |---|---|---|---|
-| S-01 | M | Einen Abschnitt aus geordneten Szenen kontinuierlich vertikal darstellen | Nutzer kann mit Mausrad, Touch, Tastatur und Scrollleiste durch alle Szenen scrollen |
-| S-02 | M | Sichtbare Szenen und Abschnittsfortschritt bestimmen; Szenen gezielt anspringen | „Weiter“ bewegt zur nächsten Szene, auch wenn zwischen Szenen gestoppt wurde |
+| S-01 | M | Die Szenen in Reihenfolge kontinuierlich vertikal darstellen | Nutzer kann mit Mausrad, Touch, Tastatur und Scrollleiste durch alle Szenen scrollen |
+| S-02 | M | Sichtbare Szenen und Fortschritt bestimmen; Szenen gezielt anspringen | „Weiter“ bewegt zur nächsten Szene, auch wenn zwischen Szenen gestoppt wurde |
 | S-03 | M | Szenen ohne erzwungenes Scroll-Snapping darstellen; optionalen Snap am Szenenanfang als spätere Erweiterung zulassen | Zwischen zwei Szenen kann angehalten werden, ohne dass der Player zwangsweise weiterschaltet |
 | S-04 | M | Timeline-Vorlage mit frei editierbaren Stationen, Labels und optionalen Datumswerten bereitstellen | Mindestens vier Ereignisse lassen sich anlegen, umsortieren und in der richtigen Reihenfolge präsentieren |
-| S-05 | M | Zoom-/Schriftvergrößerung und unterschiedliche Viewportgrößen berücksichtigen | Abschnitte bleiben scrollbar, Steuerung bleibt erreichbar und Inhalte werden nicht unbemerkt abgeschnitten |
-| S-06 | S | Horizontalen Scrollabschnitt sowie optionale Sticky-Kompositionen und scrollabhängige Animationen anbieten | Inhalte bleiben auch bei deaktivierter Animation vollständig zugänglich; natives Scrollen bleibt möglich |
+| S-05 | M | Zoom-/Schriftvergrößerung und unterschiedliche Viewportgrößen berücksichtigen | Die Präsentation bleibt scrollbar, Steuerung bleibt erreichbar und Inhalte werden nicht unbemerkt abgeschnitten |
+| S-06 | S | Horizontalen Scrollmodus sowie optionale Sticky-Kompositionen und scrollabhängige Animationen anbieten | Inhalte bleiben auch bei deaktivierter Animation vollständig zugänglich; natives Scrollen bleibt möglich |
 | S-07 | K | Komplexe Scrollytelling-Effekte, Parallax, frei definierbare Animationskurven und Zeitleistenachsen | Übergänge sind deklarativ gespeichert und deterministisch testbar |
 
 ### 4.5 Board und räumliche Navigation
@@ -162,7 +157,7 @@ ID und Priorität sind stabil. Der Text beschreibt das zu erreichende Verhalten;
 | B-03 | M | Übersicht/Fit-to-content und steuerbare Zoomgrenzen bereitstellen | Von einem beliebigen zulässigen Zoom kann zur Gesamtübersicht zurückgekehrt werden |
 | B-04 | M | Kamerapositionen aus der aktuellen Ansicht speichern, benennen, sortieren und als Pfad präsentieren | Drei Blickpunkte werden per Weiter/Zurück in definierter Reihenfolge aufgerufen |
 | B-05 | M | Geführte Präsentation und freie Exploration kombinieren; zuletzt erreichten Pfadpunkt bewusst wieder aufrufen | Nach manuellem Pan/Zoom führt „Zum Pfad“ an die vorherige geführte Position zurück |
-| B-06 | M | Tastatursteuerung für Kamerabewegung, Zoom, Pfad und Abschnitt; Touch-Wiedergabe | Board ist ohne Maus und bei reduzierter Bewegung bedienbar |
+| B-06 | M | Tastatursteuerung für Kamerabewegung, Zoom, Pfad und Navigationsmodus; Touch-Wiedergabe | Board ist ohne Maus und bei reduzierter Bewegung bedienbar |
 | B-07 | M | Szenenpositionen auch im Board-Editor über Zahlenfelder verändern können | Autor kann Boardplatzierung ohne Ziehen ändern; Undo/Redo erhält die Position |
 | B-08 | S | Verbindungslinien, Gruppen, Mini-Map, automatische Pfad-Erzeugung und Ausrichtung ergänzen | Boardinhalte und Navigationspfad bleiben getrennt bearbeitbar |
 | B-09 | K | Erweiterte Kameraanimation und freie thematische Netzwerke mit Verzweigungen | Direkte Sprungziele bleiben auch ohne Animation erreichbar |
@@ -175,7 +170,7 @@ ID und Priorität sind stabil. Der Text beschreibt das zu erreichende Verhalten;
 |---|---|---|---|
 | CD-01 | M | Designpaket aus versionierten Metadaten, Tokens, Vorlagen, festen Markenelementen, Regeln und lokalen Assets importieren/exportieren | Ein institutionelles Paket kann in einem anderen Browser importiert und für neue Projekte verwendet werden |
 | CD-02 | M | Semantische Farb-, Schrift-, Abstands- und Gestaltungsrollen definieren | Ein Wechsel der Primärfarbe ändert alle davon abhängigen, nicht überschriebenen Elemente |
-| CD-03 | M | Wiederverwendbare Layoutvorlagen bereitstellen, mindestens Titel, Inhalt, Abschnittstrenner und Timeline | Neue Szene aus Vorlage enthält passende Platzhalter und Branding |
+| CD-03 | M | Wiederverwendbare Layoutvorlagen bereitstellen, mindestens Titel, Inhalt, Kapiteltrenner und Timeline | Neue Szene aus Vorlage enthält passende Platzhalter und Branding |
 | CD-04 | M | Logos, Fußzeilen, Hintergrundelemente und definierte Schutzbereiche als feste Gestaltungselemente vorgeben | Pflichtlogo ist nicht versehentlich löschbar; ein verschobenes Inhaltselement im Logo-Schutzbereich erzeugt die konfigurierte Regelmeldung |
 | CD-05 | M | Steuerung erlaubter Schriftfamilien, Farbrollen, Schriftgrößen und lokaler Überschreibungen anbieten | Bei gesperrter Überschreibung sind unzulässige Änderungen in der Oberfläche nicht möglich; die Dokumentvalidierung erkennt importierte Abweichungen |
 | CD-06 | M | Regelverletzungen als Information, Warnung oder blockierenden Fehler anzeigen; Pflichtverletzungen verhindern HTML-Export | Fehlendes Pflichtlogo blockiert Export; eine Empfehlung darf bestätigt und als Warnung behandelt werden |
@@ -204,10 +199,11 @@ ID und Priorität sind stabil. Der Text beschreibt das zu erreichende Verhalten;
 
 ## 5. UX-Anforderungen
 
-- **Autorenansicht:** links Abschnitts-/Szenenliste, Mitte Inhaltsfläche oder Boardübersicht, rechts kontextbezogene Eigenschaften. Keine erzwungene PowerPoint-Oberflächenkopie.
+- **Autorenansicht:** links die Präsentation mit ihrer Szenenliste, Mitte Inhaltsfläche oder Boardübersicht, rechts kontextbezogene Eigenschaften: Wird die Präsentation gewählt, erscheinen Titel, Navigation (Modus), Standard-Hintergrund, Szenengröße und Designpaket; wird eine Szene gewählt, ihre Eigenschaften (Titel, Hintergrund, Layout, Position/Größe im Abschnitt, Elemente). Keine erzwungene PowerPoint-Oberflächenkopie.
 - **Modusabhängige Werkzeuge:** Board bietet Kamerapunkte und Zoom; Scroll zeigt Szenenreihenfolge und Timeline-Stationen; Folienmodus zeigt Einzelfolie.
 - **Design:** Auswahl eines Designpakets bei Projekterstellung, Anzeige der Paketversion und Regelstatus; gesperrte Werte sind als solche erklärt.
-- **Präsentationsansicht:** Vollbild-tauglich, sparsame einblendbare Steuerung, klare Abschnittswechsel und Orientierung.
+- **Präsentationsansicht:** Vollbild-tauglich, sparsame einblendbare Steuerung, klare Orientierung (Position, Fortschritt).
+- **Dark Mode:** Die Editor-Oberfläche bietet ein helles und ein dunkles Farbschema; Standard ist die Systemvorgabe (`prefers-color-scheme`), die Wahl (System/Hell/Dunkel) ist in der Werkzeugleiste umschaltbar und wird lokal im Browser gemerkt. Kontrast- und Fokusanforderungen (Q-08) gelten in beiden Schemata. Das Schema betrifft nur die Oberfläche, nicht das Corporate Design der Präsentation (Q-10); ein dunkles Präsentationsdesign ist Sache des Designpakets. Der Player behält vorerst sein eigenes Bedienelement-Design – offen: Folgen des Player-Chromes der Systemvorgabe.
 - **Fehler:** Import-, Speicher-, Design- und Exportprobleme nennen Ursache, betroffene Ressource und mögliche Korrektur.
 - **Zugänglichkeit:** logische Fokusfolge, sichtbarer Tastaturfokus, semantische Bedienelemente, Alt-Texte, verständliche Warnungen, reduzierte Bewegung. Autoren legen zusätzlich eine Lesereihenfolge fest (MVP: Elementreihenfolge als Standard, explizit veränderbar).
 
@@ -235,7 +231,7 @@ Die Zahlen sind **vorgeschlagene Entwicklungs- und Abnahmeziele**, keine garanti
 | ID | Ablauf | Erfolgskriterien |
 |---|---|---|
 | A-01 | Designpaket „Beispiel-Institution“ importieren, Präsentation aus Titelvorlage anlegen, primäre Farbrolle und Logo verwenden | Branding automatisch angewendet; gesperrte Werte nicht versehentlich änderbar |
-| A-02 | Klassischer Einstieg, scrollbare Timeline mit vier Stationen, frei explorierbares Board mit mindestens drei Blickpunkten, Abschlussfolie erstellen | Ein gemeinsames Projekt; flüssiger Wechsel der Modi, Fortschritt und Abschnittsrückkehr funktionieren |
+| A-02 | Je ein Projekt im Folien-, Scroll- (Timeline mit vier Stationen) und Boardmodus (mindestens drei Blickpunkte) erstellen; Modus wechseln | Alle Szenen bleiben beim Wechsel erhalten; Fortschritt und Boardzustand funktionieren je Modus |
 | A-03 | A-02 per Maus, Tastatur und Touch bedienen, freie Boarderkundung starten und zurück zum Pfad wechseln | Keine unauflösbaren Navigationszustände; keine unbeabsichtigte Änderung des Autorenprojekts |
 | A-04 | Projekt schließen, Projektarchiv erneut in frischer Browserinstanz importieren | Alle Szenen, Assets, Designversion, Lesereihenfolge und Pfade erhalten |
 | A-05 | Pflichtlogo entfernen oder unzulässige Schrift in manipuliertes Projekt schreiben | Import/Validierung meldet Verstoß, Export bleibt bis zur Korrektur blockiert; Warnungen werden getrennt behandelt |
@@ -251,7 +247,7 @@ Die Zahlen sind **vorgeschlagene Entwicklungs- und Abnahmeziele**, keine garanti
 |---|---|
 | 0 – Spikes | Offline-Bundle unter file://, gemeinsamer DOM-Renderer, Kameramathematik, natives Scrollen, Export-Sicherheit und Designregeln überprüfen |
 | 1 – Vertikaler Schnitt | Kleines versioniertes Beispielprojekt, einfache Bearbeitung, gemeinsame Wiedergabe aller drei Modi, minimales Designpaket und HTML-Roundtrip |
-| 2 – Autorenwerkzeuge | Szenen-/Elementbearbeitung, Markdown, Bilder, Undo/Redo, Projektarchiv und Autosave, Abschnittseditor |
+| 2 – Autorenwerkzeuge | Szenen-/Elementbearbeitung, Markdown, Bilder, Undo/Redo, Projektarchiv und Autosave, Navigationseditor |
 | 3 – Räumliche Präsentation | Boardeditor, Kamera-/Pfadwerkzeuge, Timeline-Vorlage, verfeinerte Moduswechsel, Eingabekonflikte |
 | 4 – Design und MVP-Abnahme | Regeln, Paketinstallation/-Upgrade, Vorlagen, Snapshots, CD-Validierung, Security-/Accessibility-/Performance-Tests |
 | 5 – Ausbau | Horizontales Scrollen, Scrollytelling, Masterlayout-Editor, zusätzliche Elementtypen, PDF/ZIP, weitere Funktionen nach Priorisierung |

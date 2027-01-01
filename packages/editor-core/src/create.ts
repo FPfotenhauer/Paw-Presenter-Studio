@@ -22,7 +22,7 @@ export interface NewPresentationOptions {
 export const DEFAULT_SCENE_SIZE = { width: 1920, height: 1080 } as const;
 
 /**
- * Erzeugt ein neues, vollständig validiertes Projekt mit einem Folienabschnitt und einer ersten Szene
+ * Erzeugt ein neues, vollständig validiertes Projekt im Folienmodus und einer ersten Szene
  * aus einer Vorlage des Designpakets (P-01, CD-03).
  */
 export function createPresentation(options: NewPresentationOptions): Result<PresentationDocument> {
@@ -63,7 +63,7 @@ export function createPresentation(options: NewPresentationOptions): Result<Pres
     size: { ...DEFAULT_SCENE_SIZE },
     designSnapshot: { pack: structuredClone(pack) },
     scenes: [scene],
-    sections: [{ id: "section-1", title: "Einstieg", mode: "slides", instances: [{ id: "inst-1", sceneId }] }],
+    navigation: { mode: "slides", instances: [{ id: "inst-1", sceneId }] },
     assets: [],
   };
   if (description) doc.description = description;

@@ -39,7 +39,7 @@ test.describe("Designpaket optional", () => {
     await expect(page.getByTestId("no-diagnostics")).toBeVisible();
     await page.getByTestId("toolbar-add-scene").click();
     await page.getByTestId("tab-scenes").click();
-    await expect(page.locator("[data-section-id='section-1'] li")).toHaveCount(2);
+    await expect(page.locator("[data-testid='scene-list'] li")).toHaveCount(2);
 
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export").click()]);
     const file = testInfo.outputPath("ohne-design.html");

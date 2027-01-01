@@ -50,8 +50,9 @@ export function resolveTextStyle(pack: DesignPack, style: TextStyle): ResolvedTe
   };
 }
 
-export function resolveSceneBackground(pack: DesignPack, scene: Scene): string {
-  const token = scene.background?.token ?? "color.surface";
+/** Reihenfolge: eigener Szenenhintergrund, Standard der Präsentation, Fläche des Designs. */
+export function resolveSceneBackground(pack: DesignPack, scene: Scene, defaultToken?: string): string {
+  const token = scene.background?.token ?? defaultToken ?? "color.surface";
   return resolveColorToken(pack, token, SYSTEM_DEFAULTS.background);
 }
 

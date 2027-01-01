@@ -15,7 +15,7 @@ export interface Rect extends Size {
   y: number;
 }
 
-export type SectionMode = "slides" | "scroll" | "board";
+export type NavigationMode = "slides" | "scroll" | "board";
 export type Severity = "info" | "warning" | "error";
 
 // ---------------------------------------------------------------- Assets
@@ -120,24 +120,19 @@ export interface FocusPoint {
   zoomFactor: number;
 }
 
-interface SectionBase {
-  id: Id;
-  title: string;
-}
-
-export interface SlidesSection extends SectionBase {
+export interface SlidesNavigation {
   mode: "slides";
   instances: SceneInstance[];
 }
 
-export interface ScrollSection extends SectionBase {
+export interface ScrollNavigation {
   mode: "scroll";
   axis: "vertical";
   instances: SceneInstance[];
   timeline?: { stations: TimelineStation[] };
 }
 
-export interface BoardSection extends SectionBase {
+export interface BoardNavigation {
   mode: "board";
   placements: BoardPlacement[];
   focusPoints: FocusPoint[];
@@ -145,7 +140,8 @@ export interface BoardSection extends SectionBase {
   path: Id[];
 }
 
-export type Section = SlidesSection | ScrollSection | BoardSection;
+/** Wie die Szenen der Präsentation durchlaufen werden: Reihenfolge, Timeline bzw. räumliche Anordnung (ADR-012). */
+export type Navigation = SlidesNavigation | ScrollNavigation | BoardNavigation;
 
 // ---------------------------------------------------------------- Design
 
@@ -196,7 +192,7 @@ export interface LayoutTemplate {
   id: Id;
   name: string;
   /** Navigationsmodi, für die die Vorlage Pflichtgestaltung definiert (CD-09). */
-  modes: SectionMode[];
+  modes: NavigationMode[];
   fixedElements: FixedElement[];
   slots: TemplateSlot[];
   clearZones: ClearZone[];
@@ -249,7 +245,9 @@ export interface PresentationDocument {
   size: Size;
   designSnapshot: DesignSnapshot;
   scenes: Scene[];
-  sections: Section[];
+  /** Standard-Hintergrund (Farb-Token) für Szenen ohne eigenen Hintergrund. */
+  background?: { token: string };
+  navigation: Navigation;
   /** Projektassets. Assets des Designpakets stehen in `designSnapshot.pack.assets`. */
   assets: AssetDescriptor[];
 }
@@ -264,7 +262,6 @@ export interface Diagnostic {
   path: string;
   params?: Record<string, string | number>;
   sceneId?: Id;
-  sectionId?: Id;
   ruleId?: Id;
 }
 

@@ -1,4 +1,4 @@
-import type { AssetDescriptor, Id, PresentationDocument, Scene, SectionMode } from "./types";
+import type { AssetDescriptor, Id, NavigationMode, PresentationDocument, Scene } from "./types";
 
 export function allAssetDescriptors(doc: PresentationDocument): AssetDescriptor[] {
   return [...doc.assets, ...doc.designSnapshot.pack.assets];
@@ -8,17 +8,11 @@ export function findScene(doc: PresentationDocument, id: Id): Scene | undefined 
   return doc.scenes.find((s) => s.id === id);
 }
 
-/** Alle Navigationsmodi, in denen eine Szene verwendet wird. */
-export function sceneModes(doc: PresentationDocument, sceneId: Id): SectionMode[] {
-  const modes = new Set<SectionMode>();
-  for (const s of doc.sections) {
-    const used =
-      s.mode === "board"
-        ? s.placements.some((p) => p.sceneId === sceneId)
-        : s.instances.some((i) => i.sceneId === sceneId);
-    if (used) modes.add(s.mode);
-  }
-  return [...modes];
+/** Navigationsmodi, in denen eine Szene verwendet wird (höchstens einer, ADR-012). */
+export function sceneModes(doc: PresentationDocument, sceneId: Id): NavigationMode[] {
+  const nav = doc.navigation;
+  const used = nav.mode === "board" ? nav.placements.some((p) => p.sceneId === sceneId) : nav.instances.some((i) => i.sceneId === sceneId);
+  return used ? [nav.mode] : [];
 }
 
 /** Asset-IDs, die vom Dokument tatsächlich verwendet werden (Szenenbilder und feste Markenbilder). */

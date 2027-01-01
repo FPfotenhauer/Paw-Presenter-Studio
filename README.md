@@ -30,7 +30,7 @@ Der Editor soll für Anwender ohne Programmierkenntnisse nutzbar sein und zuglei
 
 ## Status
 
-**Vertikaler Schnitt (Phase 0–1) ist lauffähig, aber kein fertiges MVP.** Der Prototyp belegt die Architektur: ein Beispielprojekt mit Folien-, Scroll- (mit Timeline) und Boardabschnitt, ein gemeinsamer Renderer, ein fiktives Designpaket mit blockierender Regel, Projektarchiv-Roundtrip und ein eigenständiger HTML-Export, der unter `file://` ohne Netzwerk läuft.
+**Vertikaler Schnitt (Phase 0–1) ist lauffähig, aber kein fertiges MVP.** Der Prototyp belegt die Architektur: ein Beispielprojekt je Navigationsmodus (Folien, Scroll mit Timeline, Board), ein gemeinsamer Renderer, ein fiktives Designpaket mit blockierender Regel, Projektarchiv-Roundtrip und ein eigenständiger HTML-Export, der unter `file://` ohne Netzwerk läuft.
 
 **Noch nicht vorhanden** (Auswahl, vollständig in [docs/implementierungsplan.md](docs/implementierungsplan.md)): Autosave und Undo/Redo, Designpaket-Import/-Upgrade, visuelle Regressionstests, Leistungsmessung, WebKit-/Mobilgeräte-Tests. Es gibt noch **keinen automatischen Entwurf**: Bitte regelmäßig „Projekt speichern“ nutzen (die Oberfläche zeigt „ungespeichert“ an).
 

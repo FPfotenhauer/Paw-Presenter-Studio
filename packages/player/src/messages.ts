@@ -1,6 +1,5 @@
 /** Stabile Meldungsschlüssel des Players; erste Sprache Deutsch (AGENTS.md). */
 const de = {
-  "player.sections": "Abschnitte",
   "player.prev": "Zurück",
   "player.next": "Weiter",
   "player.fullscreen": "Vollbild",
@@ -22,13 +21,11 @@ const de = {
   "player.linearRegion": "Lineare Leseansicht des Boards",
   "player.scrollRegion": "Scrollabschnitt",
   "player.stations": "Stationen",
-  "player.boundaryNext": "Ende des Abschnitts. Erneut „Weiter“ wechselt zum nächsten Abschnitt.",
-  "player.boundaryPrevious": "Anfang des Abschnitts. Erneut „Zurück“ wechselt zum vorherigen Abschnitt.",
   "player.endOfPresentation": "Ende der Präsentation.",
   "player.startOfPresentation": "Anfang der Präsentation.",
   "player.errorTitle": "Die Präsentation kann nicht gestartet werden.",
   "player.errorDetail": "Die eingebetteten Daten sind ungültig oder unvollständig.",
-  "player.emptySection": "Dieser Abschnitt enthält keine Szenen.",
+  "player.emptyPresentation": "Diese Präsentation enthält keine Szenen.",
 } as const;
 
 export type MessageKey = keyof typeof de;

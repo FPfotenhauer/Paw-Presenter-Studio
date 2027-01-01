@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import type { EditorMode } from "../stores/project";
 import { t } from "../i18n/de";
+import { useTheme } from "../theme-state";
+
+const { preference: themePref, cycle: cycleTheme } = useTheme();
+const themeLabel = computed(() => t(`app.theme.${themePref.value}`));
 
 defineProps<{ mode: EditorMode; projectTitle: string; dirty: boolean }>();
 const emit = defineEmits<{
@@ -64,5 +68,18 @@ void nextTick(() => setActive(buttons()[0]));
     <span class="project-name" data-testid="project-name">
       {{ t("app.projectTitle", { title: projectTitle }) }}<em v-if="dirty" class="dirty"> · {{ t("app.unsaved") }}</em>
     </span>
+    <button type="button" class="btn icon-btn" data-testid="theme-toggle" :aria-label="themeLabel" :title="themeLabel" @click="cycleTheme">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <template v-if="themePref === 'light'">
+          <circle cx="12" cy="12" r="5" />
+          <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+        </template>
+        <path v-else-if="themePref === 'dark'" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        <template v-else>
+          <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+          <path d="M8 21h8M12 17v4" />
+        </template>
+      </svg>
+    </button>
   </div>
 </template>

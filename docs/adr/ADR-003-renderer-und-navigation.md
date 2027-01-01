@@ -7,7 +7,7 @@ Dieselbe Szene muss im Editor, im Folien-, Scroll- und Boardabschnitt gleich aus
 
 ## Entscheidung
 - Ein Szenenrenderer (`@pps/renderer`) erzeugt ausschließlich über `createElement`/Textknoten ein DOM in logischer Größe (1920×1080). Ein Rahmen skaliert per CSS-Transform; es werden keine Pixelwerte gespeichert. Feste Markenelemente liegen in einem eigenen Layer über dem Inhalt.
-- Der Player implementiert drei Strategien hinter einem kleinen Vertrag (`SectionController`: `mount/next/previous/handle/snapshot/dispose`), koordiniert von einer Hülle mit Abschnittsnavigation und temporärem Zustand je Abschnitt.
+- Der Player implementiert drei Strategien hinter einem kleinen Vertrag (`NavigationController`: `mount/next/previous/handle/snapshot/dispose`), koordiniert von einer Hülle mit Abschnittsnavigation und temporärem Zustand je Abschnitt.
 - Folien, Scroll (nativer `overflow-y`-Container, kein Snapping) und Board (transformierter Weltcontainer) teilen den Szenenrenderer.
 - **Reveal.js wird nicht verwendet.** Es gäbe keinen Mehrwert: Folienwechsel ohne Übergänge sind wenige Zeilen, und eine zweite Eingabeschicht würde Scroll-/Boardsteuerung kollidieren lassen.
 

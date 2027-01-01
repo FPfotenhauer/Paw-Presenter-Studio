@@ -1,12 +1,10 @@
-import type { SectionMode } from "@pps/model";
+import type { NavigationMode } from "@pps/model";
 
 export type PlayerAction =
   | "next"
   | "previous"
   | "first"
   | "last"
-  | "next-section"
-  | "previous-section"
   | "fullscreen"
   | "overview"
   | "return-to-path"
@@ -38,7 +36,7 @@ const ACTIVATABLE = new Set(["button", "a", "summary"]);
  * - Eingabefelder und interaktive Elemente behalten ihre Tasten (Spezifikation §2.2).
  * - Im Scrollabschnitt bleiben native Scrolltasten unangetastet (S-01).
  */
-export function routeKey(e: KeyInfo, mode: SectionMode): PlayerAction | undefined {
+export function routeKey(e: KeyInfo, mode: NavigationMode): PlayerAction | undefined {
   if (e.ctrlKey || e.altKey || e.metaKey) return undefined;
   if (e.targetEditable || (e.targetTag !== undefined && TEXT_INPUT.has(e.targetTag))) return undefined;
   if (e.targetTag !== undefined && ACTIVATABLE.has(e.targetTag) && (e.key === " " || e.key === "Enter")) {
@@ -48,8 +46,6 @@ export function routeKey(e: KeyInfo, mode: SectionMode): PlayerAction | undefine
   // Gemeinsame Tasten aller Modi
   if (k === "n" || k === "N") return "next";
   if (k === "p" || k === "P") return "previous";
-  if (k === "]") return "next-section";
-  if (k === "[") return "previous-section";
   if (k === "f" || k === "F") return "fullscreen";
 
   if (mode === "slides") {

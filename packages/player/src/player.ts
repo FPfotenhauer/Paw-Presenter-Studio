@@ -1,7 +1,7 @@
-import type { PlayerData, Scene, Section } from "@pps/model";
+import type { Navigation, PlayerData, Scene } from "@pps/model";
 import type { RenderContext } from "@pps/renderer";
 import { createBoardController } from "./board";
-import type { ControllerContext, SectionController, SectionViewState } from "./controller";
+import type { ControllerContext, NavigationController } from "./controller";
 import { routeKey, type PlayerAction } from "./keys";
 import { t } from "./messages";
 import { createScrollController } from "./scroll";
@@ -10,15 +10,12 @@ import { createSlideController } from "./slides";
 export interface PlayerOptions {
   /** Manuelle Vorgabe für reduzierte Bewegung; sonst gilt `prefers-reduced-motion`. */
   reducedMotion?: boolean;
-  /** Erster aktiver Abschnitt (Index). */
-  startSection?: number;
 }
 
 export interface PlayerHandle {
   dispose(): void;
   /** Schreibgeschützte Sicht auf den Laufzeitzustand (Tests, Diagnose). */
-  getState(): { sectionIndex: number; status: string };
-  goToSection(index: number): void;
+  getState(): { status: string };
   perform(action: PlayerAction): void;
 }
 
@@ -45,6 +42,7 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
     doc,
     design: pdoc.designSnapshot.pack,
     size: pdoc.size,
+    defaultBackgroundToken: pdoc.background?.token,
     resolveAssetUrl: (id) => data.assetUrls[id],
   };
 
@@ -59,11 +57,6 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
   shell.setAttribute("data-pps-player", "");
   const header = doc.createElement("header");
   header.classList.add("pps-bar");
-  const nav = doc.createElement("nav");
-  nav.setAttribute("aria-label", t("player.sections"));
-  const list = doc.createElement("ol");
-  list.classList.add("pps-sections");
-  nav.appendChild(list);
   const controls = doc.createElement("div");
   controls.classList.add("pps-controls");
   const status = doc.createElement("div");
@@ -87,17 +80,6 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
     return b;
   }
 
-  const sectionButtons: HTMLButtonElement[] = [];
-  pdoc.sections.forEach((section, i) => {
-    const li = doc.createElement("li");
-    const b = makeButton(section.title, () => goToSection(i));
-    b.setAttribute("data-section-id", section.id);
-    b.setAttribute("data-section-mode", section.mode);
-    sectionButtons.push(b);
-    li.appendChild(b);
-    list.appendChild(li);
-  });
-
   const prevBtn = makeButton(t("player.prev"), () => perform("previous"));
   const nextBtn = makeButton(t("player.next"), () => perform("next"));
   prevBtn.setAttribute("data-action", "previous");
@@ -109,7 +91,7 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
   });
   motionBtn.setAttribute("aria-pressed", "false");
   controls.append(prevBtn, nextBtn, fsBtn, motionBtn);
-  header.append(nav, status, controls);
+  header.append(status, controls);
   shell.append(heading, header, stage);
   root.appendChild(shell);
 
@@ -121,11 +103,8 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
   const onMq = (): void => syncMotion();
   mq?.addEventListener?.("change", onMq);
 
-  // --- Abschnittskoordination
-  let sectionIndex = -1;
-  let controller: SectionController | undefined;
-  const viewStates = new Map<string, SectionViewState>();
-  let boundary: "next" | "previous" | undefined;
+  // --- Steuerung der Navigation
+  let controller: NavigationController | undefined;
   let boundaryMessage = "";
 
   const cctx: ControllerContext = {
@@ -133,19 +112,20 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
     win,
     render,
     size: pdoc.size,
+    title: pdoc.title,
     scenes,
     isReducedMotion: isReduced,
     notify: () => updateStatus(),
   };
 
-  function createController(section: Section): SectionController {
-    switch (section.mode) {
+  function createController(navigation: Navigation): NavigationController {
+    switch (navigation.mode) {
       case "slides":
-        return createSlideController(cctx, section);
+        return createSlideController(cctx, navigation);
       case "scroll":
-        return createScrollController(cctx, section);
+        return createScrollController(cctx, navigation);
       case "board":
-        return createBoardController(cctx, section);
+        return createBoardController(cctx, navigation);
     }
   }
 
@@ -155,26 +135,12 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
     if (status.textContent !== text) status.textContent = text;
   }
 
-  function goToSection(index: number): void {
-    const section = pdoc.sections[index];
-    if (!section) return;
-    if (controller && sectionIndex >= 0) {
-      const prev = pdoc.sections[sectionIndex];
-      if (prev) viewStates.set(prev.id, controller.snapshot());
-      controller.dispose();
-    }
+  function start(): void {
+    const navigation = pdoc.navigation;
     stage.replaceChildren();
-    sectionIndex = index;
-    boundary = undefined;
-    boundaryMessage = "";
-    controller = createController(section);
-    controller.mount(stage, viewStates.get(section.id));
-    sectionButtons.forEach((b, i) => {
-      if (i === index) b.setAttribute("aria-current", "true");
-      else b.removeAttribute("aria-current");
-    });
-    shell.setAttribute("data-active-section", section.id);
-    shell.setAttribute("data-active-mode", section.mode);
+    controller = createController(navigation);
+    controller.mount(stage, undefined);
+    shell.setAttribute("data-active-mode", navigation.mode);
     updateStatus();
     const focusTarget = stage.querySelector<HTMLElement>("[tabindex='0']");
     (focusTarget ?? stage).focus({ preventScroll: true });
@@ -202,25 +168,10 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
     if (!controller) return;
     const result = direction === "next" ? controller.next() : controller.previous();
     if (result === "moved" || result === "not-applicable") {
-      boundary = undefined;
       boundaryMessage = "";
-      updateStatus();
-      return;
+    } else {
+      boundaryMessage = direction === "next" ? t("player.endOfPresentation") : t("player.startOfPresentation");
     }
-    // Abschnittsgrenze: erst Hinweis, erst die bewusste Wiederholung wechselt den Abschnitt.
-    const target = sectionIndex + (direction === "next" ? 1 : -1);
-    if (boundary === direction && pdoc.sections[target]) {
-      goToSection(target);
-      return;
-    }
-    boundary = direction;
-    boundaryMessage = !pdoc.sections[target]
-      ? direction === "next"
-        ? t("player.endOfPresentation")
-        : t("player.startOfPresentation")
-      : direction === "next"
-        ? t("player.boundaryNext")
-        : t("player.boundaryPrevious");
     updateStatus();
   }
 
@@ -230,19 +181,10 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
       case "previous":
         step(action);
         return;
-      case "next-section":
-        boundary = undefined;
-        goToSection(Math.min(sectionIndex + 1, pdoc.sections.length - 1));
-        return;
-      case "previous-section":
-        boundary = undefined;
-        goToSection(Math.max(sectionIndex - 1, 0));
-        return;
       case "fullscreen":
         requestFullscreen();
         return;
       default:
-        boundary = undefined;
         boundaryMessage = "";
         controller?.handle(action);
         updateStatus();
@@ -252,8 +194,7 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
   const onKey = (e: KeyboardEvent): void => {
     if (e.defaultPrevented) return;
     const target = e.target instanceof win.HTMLElement ? e.target : null;
-    const mode = pdoc.sections[sectionIndex]?.mode;
-    if (!mode) return;
+    const mode = pdoc.navigation.mode;
     const action = routeKey(
       {
         key: e.key,
@@ -272,7 +213,7 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
   };
   doc.addEventListener("keydown", onKey);
 
-  goToSection(Math.min(Math.max(options.startSection ?? 0, 0), Math.max(pdoc.sections.length - 1, 0)));
+  start();
 
   return {
     dispose() {
@@ -281,8 +222,7 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
       controller?.dispose();
       root.replaceChildren();
     },
-    getState: () => ({ sectionIndex, status: status.textContent ?? "" }),
-    goToSection,
+    getState: () => ({ status: status.textContent ?? "" }),
     perform,
   };
 }

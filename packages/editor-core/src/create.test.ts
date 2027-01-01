@@ -15,7 +15,7 @@ describe("createPresentation (P-01)", () => {
     expect(d).toMatchObject({ id: "p-neu", title: "Mein Vortrag", description: "Notiz", size: { width: 1920, height: 1080 } });
     expect(d.designSnapshot.pack.version).toBe("1.0.0");
     expect(d.designSnapshot.pack).not.toBe(pack);
-    expect(d.sections).toHaveLength(1);
+    expect(d.navigation).toMatchObject({ mode: "slides" });
     expect(d.scenes[0]).toMatchObject({ layoutRef: "title" });
     expect(d.scenes[0]!.elements[0]).toMatchObject({ type: "text", content: "Mein Vortrag" });
     expect(blockingDiagnostics(checkDesign(d))).toEqual([]);
@@ -26,7 +26,7 @@ describe("createPresentation (P-01)", () => {
     if (!r.ok) throw new Error("erwartet ok");
     expect(r.value.scenes[0]!.elements.map((e) => e.type)).toEqual(["text", "markdown"]);
     expect(r.value.description).toBeUndefined();
-    const added = applyCommand(r.value, { type: "AddScene", sectionId: "section-1" });
+    const added = applyCommand(r.value, { type: "AddScene" });
     expect(added.ok).toBe(true);
   });
 

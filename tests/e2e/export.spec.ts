@@ -1,20 +1,21 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import type { NavigationMode } from "@pps/model";
+import { openSample } from "./helpers";
 import { mkdirSync, readFileSync, copyFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** Exportiert das Beispielprojekt über die Editoroberfläche und liefert den Pfad der heruntergeladenen Datei. */
-async function exportSample(page: Page, outPath: string): Promise<string> {
-  await page.goto("/");
-  await page.getByTestId("load-sample").click();
+/** Exportiert das Beispielprojekt im Modus über die Editoroberfläche und liefert den Pfad der heruntergeladenen Datei. */
+async function exportSample(page: Page, outPath: string, testInfo: TestInfo, mode: NavigationMode = "slides"): Promise<string> {
+  await openSample(page, mode, testInfo);
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export").click()]);
   mkdirSync(dirname(outPath), { recursive: true });
   await download.saveAs(outPath);
   return outPath;
 }
 
-test("Export erzeugt eine eigenständige Datei, die unter file:// ohne Netzwerk alle Modi abspielt (A-06, Q-01)", async ({ page, browser, browserName }, testInfo) => {
-  const exported = await exportSample(page, testInfo.outputPath("praesentation.html"));
+test("Export erzeugt eine eigenständige Datei, die unter file:// ohne Netzwerk abspielt (Folien; A-06, Q-01)", async ({ page, browser, browserName }, testInfo) => {
+  const exported = await exportSample(page, testInfo.outputPath("praesentation.html"), testInfo);
   // Zur Ansicht für Prüfer: letzte Exportdatei ablegen (gitignored).
   const keep = resolve("test-results", "exports", `beispiel-${browserName}.html`);
   mkdirSync(dirname(keep), { recursive: true });
@@ -50,20 +51,37 @@ test("Export erzeugt eine eigenständige Datei, die unter file:// ohne Netzwerk 
 
   // --- Folien
   await expect(viewer.locator(".pps-player")).toHaveAttribute("data-active-mode", "slides");
-  await expect(status).toContainText("Folie 1 von 2");
+  await expect(status).toContainText("Folie 1 von 3");
   await expect(viewer.locator(".pps-scene h1")).toHaveText("Digitale Schulverwaltung");
   const sizes = await viewer.locator(".pps-scene img").evaluateAll((imgs) => Promise.all((imgs as HTMLImageElement[]).map((i) => i.decode().then(() => i.naturalWidth))));
   expect(sizes.sort()).toEqual([280, 640]); // Szenenbild und Marken-Logo sind lokal eingebettet
   await expect(viewer.locator("[data-fixed-id='logo']")).toBeVisible();
   await viewer.screenshot({ path: testInfo.outputPath("01-folien.png") });
   await viewer.keyboard.press("ArrowRight");
-  await expect(status).toContainText("Folie 2 von 2");
+  await expect(status).toContainText("Folie 2 von 3");
   await viewer.keyboard.press("ArrowLeft");
-  await expect(status).toContainText("Folie 1 von 2");
+  await expect(status).toContainText("Folie 1 von 3");
 
-  // --- Scroll mit Timeline
-  await viewer.getByRole("button", { name: "Historie" }).click();
+  // Es wurden ausschließlich lokale Ressourcen angefragt; keine CSP-/Skriptfehler.
+  expect(requests.filter((u) => !u.startsWith("file:") && !u.startsWith("data:"))).toEqual([]);
+  expect(problems).toEqual([]);
+  expect(await viewer.locator("script").count()).toBe(2);
+  await context.close();
+});
+
+test("Export: Scroll mit Timeline läuft offline, ohne Snapping (S-01 bis S-03)", async ({ page, browser }, testInfo) => {
+  const exported = await exportSample(page, testInfo.outputPath("scroll.html"), testInfo, "scroll");
+  const context = await browser.newContext({ offline: true, viewport: { width: 1280, height: 720 } });
+  const viewer = await context.newPage();
+  const requests: string[] = [];
+  const problems: string[] = [];
+  viewer.on("request", (r) => requests.push(r.url()));
+  viewer.on("pageerror", (e) => problems.push(String(e)));
+  await viewer.goto(pathToFileURL(exported).href);
+  const status = viewer.getByTestId("status");
+  await expect(viewer.locator(".pps-sections")).toHaveCount(0);
   await expect(viewer.locator(".pps-player")).toHaveAttribute("data-active-mode", "scroll");
+
   await expect(viewer.locator(".pps-station")).toHaveCount(4);
   await expect(viewer.locator(".pps-station").first()).toContainText("Papierzeit");
   const scroller = viewer.locator(".pps-scroll");
@@ -79,9 +97,24 @@ test("Export erzeugt eine eigenständige Datei, die unter file:// ohne Netzwerk 
   await expect(status).toContainText("Szene 2 von 4");
   await viewer.getByRole("button", { name: /2010 · Webanwendungen/ }).click();
   await expect(status).toContainText("Szene 3 von 4");
+  expect(requests.filter((u) => !u.startsWith("file:") && !u.startsWith("data:"))).toEqual([]);
+  expect(problems).toEqual([]);
+  await context.close();
+});
 
-  // --- Board
-  await viewer.getByRole("button", { name: "Architekturboard" }).click();
+test("Export: Board mit Pfad, freier Kamera und linearer Alternative (B-02 bis B-05)", async ({ page, browser }, testInfo) => {
+  const exported = await exportSample(page, testInfo.outputPath("board.html"), testInfo, "board");
+  const context = await browser.newContext({ offline: true, viewport: { width: 1280, height: 720 } });
+  const viewer = await context.newPage();
+  const requests: string[] = [];
+  const problems: string[] = [];
+  viewer.on("request", (r) => requests.push(r.url()));
+  viewer.on("pageerror", (e) => problems.push(String(e)));
+  await viewer.goto(pathToFileURL(exported).href);
+  const status = viewer.getByTestId("status");
+  await expect(viewer.locator(".pps-sections")).toHaveCount(0);
+  await expect(viewer.locator(".pps-player")).toHaveAttribute("data-active-mode", "board");
+
   await expect(viewer.locator(".pps-board")).toBeVisible();
   const board = viewer.locator(".pps-board");
   await expect(status).toContainText("Punkt 1 von 3: Fachverfahren");
@@ -123,33 +156,19 @@ test("Export erzeugt eine eigenständige Datei, die unter file:// ohne Netzwerk 
   await viewer.getByRole("button", { name: "Räumliche Ansicht" }).click();
   await expect(board).toBeVisible();
 
-  // --- Abschnittsrückkehr (N-04): Boardzustand bleibt erhalten
   await viewer.keyboard.press("PageUp");
   await expect(status).toContainText("Punkt 2 von 3");
-  await viewer.getByRole("button", { name: "Einstieg" }).click();
-  await viewer.getByRole("button", { name: "Architekturboard" }).click();
-  await expect(status).toContainText("Punkt 2 von 3");
-  await viewer.getByRole("button", { name: "Historie" }).click();
-  await expect(status).toContainText("Szene 3 von 4");
-
-  // --- Ende: Abschlussfolie über Abschnittsnavigation
-  await viewer.getByRole("button", { name: "Abschluss" }).click();
-  await expect(viewer.locator(".pps-scene h1")).toHaveText("Vielen Dank");
-
-  // Es wurden ausschließlich lokale Ressourcen angefragt; keine CSP-/Skriptfehler.
   expect(requests.filter((u) => !u.startsWith("file:") && !u.startsWith("data:"))).toEqual([]);
   expect(problems).toEqual([]);
-  expect(await viewer.locator("script").count()).toBe(2);
   await context.close();
 });
 
 test("reduzierte Bewegung: direkte Kamerawechsel und erreichbare Navigation (N-05, A-09)", async ({ page, browser }, testInfo) => {
-  const exported = await exportSample(page, testInfo.outputPath("praesentation.html"));
+  const exported = await exportSample(page, testInfo.outputPath("praesentation.html"), testInfo, "board");
   const context = await browser.newContext({ offline: true, reducedMotion: "reduce", viewport: { width: 1280, height: 720 } });
   const viewer = await context.newPage();
   await viewer.goto(pathToFileURL(exported).href);
   await expect(viewer.locator(".pps-player")).toHaveAttribute("data-reduced-motion", "true");
-  await viewer.getByRole("button", { name: "Architekturboard" }).click();
   await viewer.keyboard.press("PageDown");
   await expect(viewer.getByTestId("status")).toContainText("Punkt 2 von 3");
   expect(await viewer.locator(".pps-world").evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
@@ -168,23 +187,21 @@ test("reduzierte Bewegung: direkte Kamerawechsel und erreichbare Navigation (N-0
 });
 
 test("Touch-Viewport: Wiedergabe bleibt bedienbar (Q-02, A-03)", async ({ page, browser }, testInfo) => {
-  const exported = await exportSample(page, testInfo.outputPath("praesentation.html"));
+  const exported = await exportSample(page, testInfo.outputPath("praesentation.html"), testInfo);
   const context = await browser.newContext({ offline: true, viewport: { width: 390, height: 844 }, hasTouch: true });
   const viewer = await context.newPage();
   await viewer.goto(pathToFileURL(exported).href);
-  await expect(viewer.getByTestId("status")).toContainText("Folie 1 von 2");
+  await expect(viewer.getByTestId("status")).toContainText("Folie 1 von 3");
   await viewer.getByRole("button", { name: "Weiter", exact: true }).tap();
-  await expect(viewer.getByTestId("status")).toContainText("Folie 2 von 2");
-  await viewer.getByRole("button", { name: "Historie" }).tap();
-  await expect(viewer.locator(".pps-scroll")).toBeVisible();
+  await expect(viewer.getByTestId("status")).toContainText("Folie 2 von 3");
   const overflow = await viewer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(overflow).toBe(true);
-  await viewer.screenshot({ path: testInfo.outputPath("touch-scroll.png") });
+  await viewer.screenshot({ path: testInfo.outputPath("touch-folie.png") });
   await context.close();
 });
 
 test("manipulierte Playerdaten werden nicht ausgeführt, sondern mit Fehlermeldung abgelehnt", async ({ page, browser }, testInfo) => {
-  const exported = await exportSample(page, testInfo.outputPath("praesentation.html"));
+  const exported = await exportSample(page, testInfo.outputPath("praesentation.html"), testInfo);
   const tampered = testInfo.outputPath("manipuliert.html");
   const html = readFileSync(exported, "utf8").replace('"playerDataVersion":1', '"playerDataVersion":7');
   const { writeFileSync } = await import("node:fs");

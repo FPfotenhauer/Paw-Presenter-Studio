@@ -1,11 +1,18 @@
-import type { AssetDescriptor, Diagnostic, Id, PresentationDocument, Rect, Scene, SceneElement, Section } from "@pps/model";
+import type { AssetDescriptor, BoardNavigation, DesignPack, Diagnostic, Id, NavigationMode, PresentationDocument, Rect, Scene, SceneElement, Size } from "@pps/model";
 import { allAssetDescriptors, createId, validateDocument } from "@pps/model";
 import { instantiateTemplate } from "@pps/design";
 
 /** Typisierte Dokumentänderungen. Jede Änderung läuft durch dieselbe Validierung wie ein Import. */
 export type Command =
-  | { type: "AddScene"; sectionId: Id; templateId?: Id; title?: string }
+  | { type: "AddScene"; templateId?: Id; title?: string }
   | { type: "SetSceneTitle"; sceneId: Id; title: string }
+  | { type: "SetPresentationTitle"; title: string }
+  | { type: "SetPresentationBackground"; token?: string }
+  | { type: "SetNavigationMode"; mode: NavigationMode }
+  | { type: "SetPresentationSize"; size: Size }
+  /** Ersetzt den Design-Snapshot ausdrücklich durch ein anderes Paket; Referenzen werden angepasst (CD-07). */
+  | { type: "ChangeDesignPack"; pack: DesignPack }
+  | { type: "SetSceneBackground"; sceneId: Id; /** Farb-Token des Designpakets; fehlt er, gilt der Standardhintergrund. */ token?: string }
   | { type: "SetElementText"; sceneId: Id; elementId: Id; text: string }
   | { type: "AddAsset"; asset: AssetDescriptor }
   | {
@@ -18,14 +25,13 @@ export type Command =
   | { type: "SetElementTextRole"; sceneId: Id; elementId: Id; textRole: string }
   | { type: "SetImageProps"; sceneId: Id; elementId: Id; patch: { alt?: string; decorative?: boolean; fit?: "contain" | "cover" } }
   | { type: "RemoveElement"; sceneId: Id; elementId: Id }
-  | { type: "UpdateTimelineStation"; sectionId: Id; stationId: Id; label?: string; date?: string }
-  | { type: "MoveTimelineStation"; sectionId: Id; stationId: Id; delta: -1 | 1 }
-  | { type: "RemoveTimelineStation"; sectionId: Id; stationId: Id }
-  | { type: "MoveBoardPlacement"; sectionId: Id; placementId: Id; x: number; y: number }
-  | { type: "SetBoardPlacementScale"; sectionId: Id; placementId: Id; scale: number }
+  | { type: "UpdateTimelineStation"; stationId: Id; label?: string; date?: string }
+  | { type: "MoveTimelineStation"; stationId: Id; delta: -1 | 1 }
+  | { type: "RemoveTimelineStation"; stationId: Id }
+  | { type: "MoveBoardPlacement"; placementId: Id; x: number; y: number }
+  | { type: "SetBoardPlacementScale"; placementId: Id; scale: number }
   | {
       type: "UpdateFocusPoint";
-      sectionId: Id;
       focusPointId: Id;
       patch: { label?: string; centerX?: number; centerY?: number; zoomFactor?: number };
     };
@@ -46,21 +52,15 @@ function allIds(doc: PresentationDocument): Set<string> {
     ids.add(s.id);
     for (const e of s.elements) ids.add(e.id);
   }
-  for (const section of doc.sections) {
-    ids.add(section.id);
-    if (section.mode === "board") {
-      for (const p of section.placements) ids.add(p.id);
-      for (const f of section.focusPoints) ids.add(f.id);
-    } else {
-      for (const i of section.instances) ids.add(i.id);
-      if (section.mode === "scroll") for (const st of section.timeline?.stations ?? []) ids.add(st.id);
-    }
+  const nav = doc.navigation;
+  if (nav.mode === "board") {
+    for (const p of nav.placements) ids.add(p.id);
+    for (const f of nav.focusPoints) ids.add(f.id);
+  } else {
+    for (const i of nav.instances) ids.add(i.id);
+    if (nav.mode === "scroll") for (const st of nav.timeline?.stations ?? []) ids.add(st.id);
   }
   return ids;
-}
-
-function findSection(doc: PresentationDocument, id: Id): Section | undefined {
-  return doc.sections.find((s) => s.id === id);
 }
 
 function newScene(doc: PresentationDocument, taken: Set<string>, templateId: Id, title: string): Scene | undefined {
@@ -84,8 +84,7 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
 
   switch (command.type) {
     case "AddScene": {
-      const section = findSection(doc, command.sectionId);
-      if (!section) return fail("cmd.unknownSection", "sectionId", { id: command.sectionId });
+      const section = doc.navigation;
       const templateId = command.templateId ?? "content";
       const title = command.title ?? "Neue Szene";
       const scene = newScene(doc, taken, templateId, title);
@@ -123,6 +122,81 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
       const scene = doc.scenes.find((s) => s.id === command.sceneId);
       if (!scene) return fail("cmd.unknownScene", "sceneId", { id: command.sceneId });
       scene.title = command.title;
+      break;
+    }
+    case "SetPresentationTitle": {
+      doc.title = command.title;
+      break;
+    }
+    case "SetPresentationBackground": {
+      if (command.token === undefined) delete doc.background;
+      else doc.background = { token: command.token };
+      break;
+    }
+    case "SetPresentationSize": {
+      doc.size = { ...command.size };
+      break;
+    }
+    case "ChangeDesignPack": {
+      const pack = structuredClone(command.pack);
+      doc.designSnapshot = { pack };
+      const fallbackRole = "body" in pack.textRoles ? "body" : Object.keys(pack.textRoles)[0];
+      for (const scene of doc.scenes) {
+        if (scene.layoutRef && !pack.templates.some((t) => t.id === scene.layoutRef)) delete scene.layoutRef;
+        if (scene.background && typeof pack.tokens[scene.background.token] !== "string") delete scene.background;
+        for (const el of scene.elements) {
+          if (el.type === "image") continue;
+          if (!(el.style.textRole in pack.textRoles) && fallbackRole) el.style.textRole = fallbackRole;
+          const ct = el.style.colorToken;
+          if (ct !== undefined && typeof pack.tokens[ct] !== "string") delete el.style.colorToken;
+        }
+      }
+      if (doc.background && typeof pack.tokens[doc.background.token] !== "string") delete doc.background;
+      break;
+    }
+    case "SetNavigationMode": {
+      const nav = doc.navigation;
+      if (nav.mode === command.mode) return { ok: true, document: source };
+      const sceneIds = nav.mode === "board" ? nav.placements.map((p) => p.sceneId) : nav.instances.map((i) => i.sceneId);
+      const titles = new Map(doc.scenes.map((sc) => [sc.id, sc.title]));
+      if (command.mode === "board") {
+        const placements: BoardNavigation["placements"] = [];
+        const focusPoints: BoardNavigation["focusPoints"] = [];
+        let x = 0;
+        for (const sceneId of sceneIds) {
+          const pid = createId("pl", taken);
+          taken.add(pid);
+          const fid = createId("fp", taken);
+          taken.add(fid);
+          placements.push({ id: pid, sceneId, x, y: 0, scale: 1 });
+          focusPoints.push({ id: fid, label: titles.get(sceneId) ?? sceneId, centerX: x + doc.size.width / 2, centerY: doc.size.height / 2, zoomFactor: 1 });
+          x += doc.size.width + 200;
+        }
+        doc.navigation = { mode: "board", placements, focusPoints, path: focusPoints.map((f) => f.id) };
+      } else {
+        const instances = sceneIds.map((sceneId) => {
+          const id = createId("inst", taken);
+          taken.add(id);
+          return { id, sceneId };
+        });
+        if (command.mode === "slides") {
+          doc.navigation = { mode: "slides", instances };
+        } else {
+          const stations = instances.map((inst) => {
+            const id = createId("st", taken);
+            taken.add(id);
+            return { id, label: titles.get(inst.sceneId) ?? inst.sceneId, instanceId: inst.id };
+          });
+          doc.navigation = { mode: "scroll", axis: "vertical", instances, timeline: { stations } };
+        }
+      }
+      break;
+    }
+    case "SetSceneBackground": {
+      const scene = doc.scenes.find((s) => s.id === command.sceneId);
+      if (!scene) return fail("cmd.unknownScene", "sceneId", { id: command.sceneId });
+      if (command.token === undefined) delete scene.background;
+      else scene.background = { token: command.token };
       break;
     }
     case "SetElementText": {
@@ -195,10 +269,8 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
     case "UpdateTimelineStation":
     case "MoveTimelineStation":
     case "RemoveTimelineStation": {
-      const section = findSection(doc, command.sectionId);
-      if (!section || section.mode !== "scroll" || !section.timeline) {
-        return fail("cmd.noTimeline", "sectionId", { id: command.sectionId });
-      }
+      const section = doc.navigation;
+      if (section.mode !== "scroll" || !section.timeline) return fail("cmd.noTimeline", "navigation");
       const stations = section.timeline.stations;
       const idx = stations.findIndex((s) => s.id === command.stationId);
       const station = stations[idx];
@@ -215,9 +287,7 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
         const inst = section.instances[instIdx];
         if (inst) {
           section.instances.splice(instIdx, 1);
-          const stillUsed = doc.sections.some((s) =>
-            s.mode === "board" ? s.placements.some((p) => p.sceneId === inst.sceneId) : s.instances.some((i) => i.sceneId === inst.sceneId),
-          );
+          const stillUsed = doc.navigation.mode === "board" ? false : doc.navigation.instances.some((i) => i.sceneId === inst.sceneId);
           if (!stillUsed) doc.scenes = doc.scenes.filter((s) => s.id !== inst.sceneId);
         }
       } else {
@@ -243,8 +313,8 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
     }
     case "MoveBoardPlacement":
     case "SetBoardPlacementScale": {
-      const section = findSection(doc, command.sectionId);
-      if (!section || section.mode !== "board") return fail("cmd.notBoard", "sectionId", { id: command.sectionId });
+      const section = doc.navigation;
+      if (section.mode !== "board") return fail("cmd.notBoard", "navigation");
       const placement = section.placements.find((p) => p.id === command.placementId);
       if (!placement) return fail("cmd.unknownPlacement", "placementId", { id: command.placementId });
       if (command.type === "MoveBoardPlacement") {
@@ -254,8 +324,8 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
       break;
     }
     case "UpdateFocusPoint": {
-      const section = findSection(doc, command.sectionId);
-      if (!section || section.mode !== "board") return fail("cmd.notBoard", "sectionId", { id: command.sectionId });
+      const section = doc.navigation;
+      if (section.mode !== "board") return fail("cmd.notBoard", "navigation");
       const fp = section.focusPoints.find((f) => f.id === command.focusPointId);
       if (!fp) return fail("cmd.unknownFocusPoint", "focusPointId", { id: command.focusPointId });
       Object.assign(fp, command.patch);

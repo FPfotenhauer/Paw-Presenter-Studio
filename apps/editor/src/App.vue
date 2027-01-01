@@ -5,7 +5,8 @@ import DesignPanel from "./components/DesignPanel.vue";
 import PreviewPane from "./components/PreviewPane.vue";
 import ScenePreview from "./components/ScenePreview.vue";
 import SceneProperties from "./components/SceneProperties.vue";
-import SectionList from "./components/SectionList.vue";
+import PresentationProperties from "./components/PresentationProperties.vue";
+import SceneList from "./components/SceneList.vue";
 import TimelineEditor from "./components/TimelineEditor.vue";
 import NewPresentationDialog from "./components/NewPresentationDialog.vue";
 import ToolBar from "./components/ToolBar.vue";
@@ -114,19 +115,18 @@ async function onFile(event: Event): Promise<void> {
         </div>
         <div v-if="sideTab === 'tools'" id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" data-testid="panel-tools">
           <ToolsPanel
-            :can-add-scene="Boolean(p.selectedSection.value)"
+            :can-add-scene="true"
             :can-insert="Boolean(p.selectedScene.value)"
-            @add-scene="p.selectedSection.value && p.dispatch({ type: 'AddScene', sectionId: p.selectedSection.value.id })"
+            @add-scene="p.dispatch({ type: 'AddScene' })"
             @insert="onInsert"
           />
         </div>
         <div v-else id="panel-scenes" role="tabpanel" aria-labelledby="tab-scenes" data-testid="panel-scenes">
-        <SectionList
+        <SceneList
           :document="p.document.value"
-          :selected-section-id="p.selection.value.sectionId"
-          :selected-scene-id="p.selection.value.sceneId"
+          :selected-scene-id="p.selectedSceneId.value"
           @select="p.select"
-          @add="(id) => p.dispatch({ type: 'AddScene', sectionId: id })"
+          @add="p.dispatch({ type: 'AddScene' })"
         />
         </div>
       </aside>
@@ -140,20 +140,31 @@ async function onFile(event: Event): Promise<void> {
           @select="p.selectElement"
           @command="p.dispatch"
         />
-        <p v-else class="hint">{{ t("app.noSelection") }}</p>
+        <p v-else class="hint">{{ t("app.presentationNoScene") }}</p>
       </section>
       <aside class="right">
-        <SceneProperties
-          v-if="p.selectedScene.value"
-          :key="`s${p.rejectedEdits.value}`"
-          :scene="p.selectedScene.value"
-          :pack="p.document.value.designSnapshot.pack"
-          :selected-element-id="p.selectedElementId.value"
-          @command="p.dispatch"
-          @select="p.selectElement"
-        />
-        <TimelineEditor v-if="p.selectedSection.value?.mode === 'scroll'" :key="`t${p.rejectedEdits.value}`" :section="p.selectedSection.value" @command="p.dispatch" />
-        <BoardProperties v-if="p.selectedSection.value?.mode === 'board'" :key="`b${p.rejectedEdits.value}`" :section="p.selectedSection.value" :document="p.document.value" @command="p.dispatch" />
+        <template v-if="p.selectedScene.value">
+          <SceneProperties
+            :key="`s${p.rejectedEdits.value}`"
+            :scene="p.selectedScene.value"
+            :pack="p.document.value.designSnapshot.pack"
+            :document="p.document.value"
+            :selected-element-id="p.selectedElementId.value"
+            @command="p.dispatch"
+            @select="p.selectElement"
+          />
+        </template>
+        <template v-else>
+          <PresentationProperties
+            :key="`pres${p.rejectedEdits.value}`"
+            :document="p.document.value"
+            :designs="p.designChoices"
+            @command="p.dispatch"
+            @change-design="p.changeDesign"
+          />
+          <TimelineEditor v-if="p.document.value.navigation.mode === 'scroll'" :key="`t${p.rejectedEdits.value}`" :navigation="p.document.value.navigation" @command="p.dispatch" />
+          <BoardProperties v-if="p.document.value.navigation.mode === 'board'" :key="`b${p.rejectedEdits.value}`" :navigation="p.document.value.navigation" :document="p.document.value" @command="p.dispatch" />
+        </template>
         <DesignPanel :document="p.document.value" :diagnostics="p.diagnostics.value" />
       </aside>
     </main>

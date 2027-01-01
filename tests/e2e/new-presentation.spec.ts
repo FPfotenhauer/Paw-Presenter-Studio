@@ -24,7 +24,7 @@ test.describe("Neue Präsentation und Werkzeugleiste", () => {
     await page.getByTestId("new-create").click();
     await expect(dialog).toBeHidden();
     await expect(page.getByTestId("project-name")).toContainText("Mein <b>Vortrag</b>");
-    await expect(page.locator("[data-section-id]")).toHaveCount(1);
+    await expect(page.getByTestId("scene-list")).toHaveCount(1);
     await expect(page.getByTestId("scene-preview").locator(".pps-scene h1")).toHaveText("Mein <b>Vortrag</b>");
     await expect(page.getByTestId("scene-preview").locator("b")).toHaveCount(0);
     await expect(page.getByTestId("design-pack")).toContainText("Version 1.0.0");
@@ -40,7 +40,7 @@ test.describe("Neue Präsentation und Werkzeugleiste", () => {
     await page.getByTestId("tab-tools").click();
     await page.getByTestId("toolbar-add-scene").click();
     await page.getByTestId("tab-scenes").click();
-    await expect(page.locator("[data-section-id='section-1'] li")).toHaveCount(2);
+    await expect(page.locator("[data-testid='scene-list'] li")).toHaveCount(2);
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export").click()]);
     const file = testInfo.outputPath("frisch.html");
     await download.saveAs(file);
@@ -76,7 +76,7 @@ test.describe("Neue Präsentation und Werkzeugleiste", () => {
     await page.keyboard.press("ArrowRight");
     await expect(page.getByTestId("open")).toBeFocused();
     await page.keyboard.press("End");
-    await expect(page.getByTestId("export")).toBeFocused();
+    await expect(page.getByTestId("theme-toggle")).toBeFocused();
     await page.keyboard.press("Home");
     await expect(page.getByTestId("new")).toBeFocused();
     await page.keyboard.press("Tab");
@@ -84,12 +84,12 @@ test.describe("Neue Präsentation und Werkzeugleiste", () => {
     expect(inToolbar).toBe(false);
   });
 
-  test("„Szene hinzufügen“ im Reiter Werkzeuge wirkt im gewählten Abschnitt; in der Vorschau gibt es die Seitenleiste nicht", async ({ page }) => {
-    await page.locator("[data-section-id='story'] .link").click();
+  test("„Szene hinzufügen“ im Reiter Werkzeuge wirkt in der Präsentation; in der Vorschau gibt es die Seitenleiste nicht", async ({ page }) => {
+    await page.locator("[data-testid='presentation-link']").click();
     await page.getByTestId("tab-tools").click();
     await page.getByTestId("toolbar-add-scene").click();
     await page.getByTestId("tab-scenes").click();
-    await expect(page.locator("[data-section-id='story'] li")).toHaveCount(5);
+    await expect(page.locator("[data-testid='scene-list'] li")).toHaveCount(4);
     await page.getByTestId("mode-preview").click();
     await expect(page.getByTestId("tab-tools")).toHaveCount(0);
   });
@@ -104,11 +104,11 @@ test.describe("Neue Präsentation und Werkzeugleiste", () => {
     await tools.click();
     await expect(tools).toHaveAttribute("aria-selected", "true");
     await expect(page.getByTestId("insert-text")).toBeVisible();
-    await expect(page.locator("[data-section-id]")).toHaveCount(0);
+    await expect(page.getByTestId("scene-list")).toHaveCount(0);
     await page.keyboard.press("ArrowLeft");
     await expect(scenes).toBeFocused();
     await expect(scenes).toHaveAttribute("aria-selected", "true");
-    await expect(page.locator("[data-section-id]").first()).toBeVisible();
+    await expect(page.getByTestId("scene-list")).toBeVisible();
   });
 });
 
@@ -117,8 +117,8 @@ test.describe("Start", () => {
     await page.goto("/");
     await expect(page.getByTestId("project-name")).toContainText("Unbenannte Präsentation");
     await expect(page.getByTestId("project-name")).not.toContainText("ungespeichert");
-    await expect(page.locator("[data-section-id]")).toHaveCount(1);
-    await expect(page.locator("[data-section-id] li")).toHaveCount(1);
+    await expect(page.getByTestId("scene-list")).toHaveCount(1);
+    await expect(page.locator("[data-testid='scene-list'] li")).toHaveCount(1);
     await expect(page.locator(".edit-box")).toHaveCount(0);
     await expect(page.getByTestId("design-pack")).toHaveText("Ohne Designpaket");
     // sofort benutzbar

@@ -1,9 +1,8 @@
 /** Grenzwerte für Laufzeitvalidierung (Q-05). Vorschläge, in ADR-002 begründet. */
 export const LIMITS = {
   maxScenes: 500,
-  maxSections: 100,
   maxElementsPerScene: 200,
-  maxInstancesPerSection: 500,
+  maxInstances: 500,
   maxPlacements: 500,
   maxFocusPoints: 200,
   maxStations: 200,

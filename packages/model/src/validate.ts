@@ -9,7 +9,8 @@ import type {
   Scene,
   SceneElement,
   SceneInstance,
-  Section,
+  Navigation,
+  ScrollNavigation,
   TimelineStation,
 } from "./types";
 import { CURRENT_SCHEMA_VERSION, PLAYER_DATA_VERSION } from "./types";
@@ -167,7 +168,7 @@ function readScene(v: unknown, path: string, c: Collector): Scene | undefined {
 
 function readInstances(o: Rec, path: string, c: Collector, ids: Map<string, string>) {
   const out: SceneInstance[] = [];
-  readArray(o, "instances", path, c, LIMITS.maxInstancesPerSection)?.forEach((r, i) => {
+  readArray(o, "instances", path, c, LIMITS.maxInstances)?.forEach((r, i) => {
     const p = `${path}.instances[${i}]`;
     const io = readObject(r, p, c, ["id", "sceneId"]);
     if (!io) return;
@@ -179,33 +180,26 @@ function readInstances(o: Rec, path: string, c: Collector, ids: Map<string, stri
   return out;
 }
 
-function readSection(
+function readNavigation(
   v: unknown,
   path: string,
   c: Collector,
   ids: Map<string, string>,
-): Section | undefined {
+): Navigation | undefined {
   if (!isRecord(v)) {
     c.add("model.notObject", path);
     return undefined;
   }
   const mode = v["mode"];
   if (mode === "slides") {
-    const o = readObject(v, path, c, ["id", "title", "mode", "instances"]);
+    const o = readObject(v, path, c, ["mode", "instances"]);
     if (!o) return undefined;
-    const id = readId(o, "id", path, c);
-    const title = readString(o, "title", path, c, { min: 1 });
-    if (id) registerId(ids, id, `${path}.id`, c);
-    const instances = readInstances(o, path, c, ids);
-    return id && title ? { id, title, mode: "slides", instances } : undefined;
+    return { mode: "slides", instances: readInstances(o, path, c, ids) };
   }
   if (mode === "scroll") {
-    const o = readObject(v, path, c, ["id", "title", "mode", "axis", "instances", "timeline"]);
+    const o = readObject(v, path, c, ["mode", "axis", "instances", "timeline"]);
     if (!o) return undefined;
-    const id = readId(o, "id", path, c);
-    const title = readString(o, "title", path, c, { min: 1 });
     readEnum(o, "axis", path, c, ["vertical"] as const);
-    if (id) registerId(ids, id, `${path}.id`, c);
     const instances = readInstances(o, path, c, ids);
     let timeline: { stations: TimelineStation[] } | undefined;
     if (o["timeline"] !== undefined) {
@@ -229,17 +223,13 @@ function readSection(
         timeline = { stations };
       }
     }
-    if (!id || !title) return undefined;
-    const section: Section = { id, title, mode: "scroll", axis: "vertical", instances };
-    if (timeline) section.timeline = timeline;
-    return section;
+    const nav: ScrollNavigation = { mode: "scroll", axis: "vertical", instances };
+    if (timeline) nav.timeline = timeline;
+    return nav;
   }
   if (mode === "board") {
-    const o = readObject(v, path, c, ["id", "title", "mode", "placements", "focusPoints", "path"]);
+    const o = readObject(v, path, c, ["mode", "placements", "focusPoints", "path"]);
     if (!o) return undefined;
-    const id = readId(o, "id", path, c);
-    const title = readString(o, "title", path, c, { min: 1 });
-    if (id) registerId(ids, id, `${path}.id`, c);
     const world = { min: -LIMITS.maxWorldCoordinate, max: LIMITS.maxWorldCoordinate };
     const placements: BoardPlacement[] = [];
     readArray(o, "placements", path, c, LIMITS.maxPlacements)?.forEach((r, i) => {
@@ -279,7 +269,7 @@ function readSection(
       if (typeof r === "string") path_.push(r);
       else c.add("model.notString", `${path}.path[${i}]`);
     });
-    return id && title ? { id, title, mode: "board", placements, focusPoints, path: path_ } : undefined;
+    return { mode: "board", placements, focusPoints, path: path_ };
   }
   c.add("model.badEnum", `${path}.mode`, { allowed: "slides, scroll, board" });
   return undefined;
@@ -330,40 +320,41 @@ function checkReferences(doc: PresentationDocument, c: Collector): void {
       }
     });
   });
-  doc.sections.forEach((section, si) => {
-    const sp = `$.sections[${si}]`;
-    const meta = { sectionId: section.id };
-    if (section.mode === "board") {
-      for (const [i, pl] of section.placements.entries()) {
-        if (!sceneIds.has(pl.sceneId)) c.add("ref.scene", `${sp}.placements[${i}].sceneId`, { id: pl.sceneId }, meta);
-      }
-      const fpIds = new Set(section.focusPoints.map((f) => f.id));
-      const seenPath = new Set<string>();
-      for (const [i, pid] of section.path.entries()) {
-        if (!fpIds.has(pid)) c.add("ref.focusPoint", `${sp}.path[${i}]`, { id: pid }, meta);
-        if (seenPath.has(pid)) c.add("ref.pathDuplicate", `${sp}.path[${i}]`, { id: pid }, meta);
-        seenPath.add(pid);
-      }
-      return;
+  const nav = doc.navigation;
+  const np = "$.navigation";
+  if (doc.background && typeof tokens[doc.background.token] !== "string") {
+    c.add("ref.token", "$.background.token", { token: doc.background.token });
+  }
+  if (nav.mode === "board") {
+    for (const [i, pl] of nav.placements.entries()) {
+      if (!sceneIds.has(pl.sceneId)) c.add("ref.scene", `${np}.placements[${i}].sceneId`, { id: pl.sceneId });
     }
-    for (const [i, inst] of section.instances.entries()) {
-      if (!sceneIds.has(inst.sceneId)) c.add("ref.scene", `${sp}.instances[${i}].sceneId`, { id: inst.sceneId }, meta);
+    const fpIds = new Set(nav.focusPoints.map((f) => f.id));
+    const seenPath = new Set<string>();
+    for (const [i, pid] of nav.path.entries()) {
+      if (!fpIds.has(pid)) c.add("ref.focusPoint", `${np}.path[${i}]`, { id: pid });
+      if (seenPath.has(pid)) c.add("ref.pathDuplicate", `${np}.path[${i}]`, { id: pid });
+      seenPath.add(pid);
     }
-    if (section.mode === "scroll" && section.timeline) {
-      const order = new Map(section.instances.map((inst, i) => [inst.id, i]));
-      let last = -1;
-      for (const [i, st] of section.timeline.stations.entries()) {
-        const idx = order.get(st.instanceId);
-        const stp = `${sp}.timeline.stations[${i}]`;
-        if (idx === undefined) {
-          c.add("ref.instance", `${stp}.instanceId`, { id: st.instanceId }, meta);
-        } else {
-          if (idx <= last) c.add("ref.stationOrder", `${stp}.instanceId`, { id: st.id }, meta);
-          last = idx;
-        }
+    return;
+  }
+  for (const [i, inst] of nav.instances.entries()) {
+    if (!sceneIds.has(inst.sceneId)) c.add("ref.scene", `${np}.instances[${i}].sceneId`, { id: inst.sceneId });
+  }
+  if (nav.mode === "scroll" && nav.timeline) {
+    const order = new Map(nav.instances.map((inst, i) => [inst.id, i]));
+    let last = -1;
+    for (const [i, st] of nav.timeline.stations.entries()) {
+      const idx = order.get(st.instanceId);
+      const stp = `${np}.timeline.stations[${i}]`;
+      if (idx === undefined) {
+        c.add("ref.instance", `${stp}.instanceId`, { id: st.instanceId });
+      } else {
+        if (idx <= last) c.add("ref.stationOrder", `${stp}.instanceId`, { id: st.id });
+        last = idx;
       }
     }
-  });
+  }
 }
 
 type Migration = (raw: Rec) => Rec;
@@ -417,7 +408,8 @@ export function validateDocument(raw: unknown): Result<PresentationDocument> {
     "size",
     "designSnapshot",
     "scenes",
-    "sections",
+    "background",
+    "navigation",
     "assets",
   ]);
   if (!o) return { ok: false, diagnostics: c.items };
@@ -440,18 +432,21 @@ export function validateDocument(raw: unknown): Result<PresentationDocument> {
     const sc = readScene(s, `$.scenes[${i}]`, c);
     if (sc) scenes.push(sc);
   });
-  const sectionIds = new Map<string, string>();
-  const sections: Section[] = [];
-  readArray(o, "sections", "$", c, LIMITS.maxSections)?.forEach((s, i) => {
-    const se = readSection(s, `$.sections[${i}]`, c, sectionIds);
-    if (se) sections.push(se);
-  });
+  const navIds = new Map<string, string>();
+  const navigation = readNavigation(o["navigation"], "$.navigation", c, navIds);
+  if (o["navigation"] === undefined) c.add("model.missing", "$.navigation");
+  let background: { token: string } | undefined;
+  if (o["background"] !== undefined) {
+    const b = readObject(o["background"], "$.background", c, ["token"]);
+    const token = b && readString(b, "token", "$.background", c, { min: 1, max: 64 });
+    if (token) background = { token };
+  }
   const assets: AssetDescriptor[] = [];
   readArray(o, "assets", "$", c, LIMITS.maxAssets)?.forEach((a, i) => {
     const d = readAssetDescriptor(a, `$.assets[${i}]`, c);
     if (d) assets.push(d);
   });
-  if (c.hasErrors || !id || !title || !size || !pack) {
+  if (c.hasErrors || !id || !title || !size || !pack || !navigation) {
     return { ok: false, diagnostics: c.items };
   }
   const doc: PresentationDocument = {
@@ -461,9 +456,10 @@ export function validateDocument(raw: unknown): Result<PresentationDocument> {
     size,
     designSnapshot: { pack },
     scenes,
-    sections,
+    navigation,
     assets,
   };
+  if (background) doc.background = background;
   if (description !== undefined) doc.description = description;
   checkReferences(doc, c);
   if (c.hasErrors) return { ok: false, diagnostics: c.items };

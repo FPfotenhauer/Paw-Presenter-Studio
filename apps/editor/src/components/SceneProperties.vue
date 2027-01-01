@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { DesignPack, Rect, Scene } from "@pps/model";
+import type { DesignPack, PresentationDocument, Rect, Scene } from "@pps/model";
 import type { Command } from "@pps/editor-core";
 import { t } from "../i18n/de";
+import ScenePlacement from "./ScenePlacement.vue";
 
-const props = defineProps<{ scene: Scene; pack: DesignPack; selectedElementId?: string | undefined }>();
+const props = defineProps<{ scene: Scene; pack: DesignPack; document: PresentationDocument; selectedElementId?: string | undefined }>();
 const emit = defineEmits<{ command: [command: Command]; select: [id: string | undefined] }>();
+
+const colorTokens = computed(() => Object.keys(props.pack.tokens).filter((k) => k.startsWith("color.")));
+const layoutName = computed(() => props.pack.templates.find((tpl) => tpl.id === props.scene.layoutRef)?.name);
 
 const selected = computed(() => props.scene.elements.find((e) => e.id === props.selectedElementId));
 
@@ -33,6 +37,15 @@ function setRect(key: keyof Rect, event: Event): void {
         @change="emit('command', { type: 'SetSceneTitle', sceneId: scene.id, title: text($event) })"
       />
     </label>
+    <label class="field">
+      <span>{{ t("app.sceneBackground") }}</span>
+      <select :value="scene.background?.token ?? ''" data-testid="scene-background" @change="emit('command', { type: 'SetSceneBackground', sceneId: scene.id, ...(text($event) ? { token: text($event) } : {}) })">
+        <option value="">{{ t("app.sceneBackgroundDefault") }}</option>
+        <option v-for="tok in colorTokens" :key="tok" :value="tok">{{ tok }}</option>
+      </select>
+    </label>
+    <p class="hint" data-testid="scene-layout">{{ layoutName ? t("app.sceneLayout", { name: layoutName }) : t("app.sceneLayoutNone") }}</p>
+    <ScenePlacement :document="document" :scene="scene" @command="emit('command', $event)" />
     <section class="selected-element" :aria-label="t('app.selected')" data-testid="selected-element">
       <h3>{{ t("app.selected") }}</h3>
       <p v-if="!selected" class="hint" data-testid="selected-none">{{ t("app.selectedNone") }}</p>

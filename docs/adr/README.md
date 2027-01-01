@@ -15,3 +15,4 @@ Format: Status, Kontext, Optionen, Entscheidung, Folgen, Anforderungs-IDs. Statu
 | [009](ADR-009-lizenz.md) | Lizenz des eigenen Codes: BSD-3-Clause | Akzeptiert (Entscheidung des Projektverantwortlichen) |
 | [010](ADR-010-kamera-und-boardnavigation.md) | Kameramathematik und Boardnavigation | Akzeptiert |
 | [011](ADR-011-eingaben-und-abschnittsgrenzen.md) | Tastaturbelegung und Abschnittsgrenzen | Akzeptiert |
+| [012](ADR-012-navigation-statt-abschnitten.md) | Eine Navigation pro Präsentation statt Abschnitten | Akzeptiert (Entscheidung des Projektverantwortlichen) |

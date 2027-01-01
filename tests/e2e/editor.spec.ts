@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import { createSampleProject } from "@pps/examples";
+import { openSample } from "./helpers";
 import { saveProject } from "@pps/project-storage";
 import { writeFileSync } from "node:fs";
 
@@ -11,8 +12,8 @@ test.describe("Editor", () => {
     await expect(page.getByRole("heading", { name: "Paw-Presenter-Studio" })).toBeVisible();
   });
 
-  test("zeigt Abschnitts-/Szenenliste, Szenenansicht und Design-Snapshot", async ({ page }) => {
-    await expect(page.locator("[data-section-id]")).toHaveCount(4);
+  test("zeigt Präsentation mit Szenenliste, Szenenansicht und Design-Snapshot", async ({ page }) => {
+    await expect(page.getByTestId("scene-list")).toHaveCount(1);
     await expect(page.getByTestId("scene-preview").locator(".pps-scene h1")).toHaveText("Digitale Schulverwaltung");
     await expect(page.getByTestId("design-pack")).toContainText("Beispiel-Institution, Version 1.0.0");
     await expect(page.getByTestId("no-diagnostics")).toBeVisible();
@@ -26,24 +27,25 @@ test.describe("Editor", () => {
     await page.getByTestId("el-intro-title").blur();
     await expect(page.getByTestId("scene-preview").locator(".pps-scene h1")).toHaveText("Geänderter Titel");
 
-    await page.getByTestId("add-scene-start").click();
-    await expect(page.locator("[data-section-id='start'] li")).toHaveCount(3);
+    await page.getByTestId("add-scene").click();
+    await expect(page.locator("[data-testid='scene-list'] li")).toHaveCount(4);
     await expect(page.getByTestId("scene-title")).toHaveValue("Neue Szene");
 
     await page.getByTestId("mode-preview").click();
     const host = page.getByTestId("preview-host");
     await expect(host.locator(".pps-player")).toBeVisible();
-    await expect(host.locator("[data-testid='status']")).toContainText("Folie 1 von 3");
+    await expect(host.locator("[data-testid='status']")).toContainText("Folie 1 von 4");
     await expect(host.locator(".pps-scene h1")).toHaveText("Geänderter Titel");
     // Interaktion in der Vorschau verändert das Projekt nicht
     await page.keyboard.press("ArrowRight");
-    await expect(host.locator("[data-testid='status']")).toContainText("Folie 2 von 3");
+    await expect(host.locator("[data-testid='status']")).toContainText("Folie 2 von 4");
     await page.getByTestId("back-to-edit").click();
-    await expect(page.locator("[data-section-id='start'] li")).toHaveCount(3);
+    await expect(page.locator("[data-testid='scene-list'] li")).toHaveCount(4);
   });
 
-  test("Timeline: Stationen bearbeiten und umsortieren (S-04)", async ({ page }) => {
-    await page.locator("[data-section-id='story'] .link").click();
+  test("Timeline: Stationen bearbeiten und umsortieren (S-04)", async ({ page }, testInfo) => {
+    await openSample(page, "scroll", testInfo);
+    await page.locator("[data-testid='presentation-link']").click();
     await page.getByTestId("station-label-t1").fill("Karteikarten");
     await page.getByTestId("station-label-t1").blur();
     await expect(page.locator("[data-station-id='t1'] input").first()).toHaveValue("Karteikarten");
@@ -53,7 +55,7 @@ test.describe("Editor", () => {
     const order = await page.locator("[data-testid='stations'] > li").evaluateAll((els) => els.map((e) => e.getAttribute("data-station-id")));
     expect(order).toEqual(["t1", "t3", "t2", "t4"]);
     // Szenenliste folgt derselben Reihenfolge (E-01)
-    const scenes = await page.locator("[data-section-id='story'] li button").allTextContents();
+    const scenes = await page.locator("[data-testid='scene-list'] li button").allTextContents();
     expect(scenes.map((s) => s.trim())).toEqual([
       "1990er: Papier und Karteikarten",
       "2010er: Webanwendungen",
@@ -62,8 +64,9 @@ test.describe("Editor", () => {
     ]);
   });
 
-  test("Board-Platzierung per Zahlenfeld (B-07)", async ({ page }) => {
-    await page.locator("[data-section-id='overview'] .link").click();
+  test("Board-Platzierung per Zahlenfeld (B-07)", async ({ page }, testInfo) => {
+    await openSample(page, "board", testInfo);
+    await page.locator("[data-testid='presentation-link']").click();
     await page.getByTestId("pl-x-b2").fill("3100");
     await page.getByTestId("pl-x-b2").blur();
     await expect(page.getByTestId("pl-x-b2")).toHaveValue("3100");
@@ -124,7 +127,7 @@ test.describe("Editor", () => {
   });
 
   test("Warnung blockiert nicht, erfordert aber Bestätigung (CD-06)", async ({ page }) => {
-    await page.locator("[data-section-id='start'] li button", { hasText: "Überblick" }).click();
+    await page.locator("[data-testid='scene-list'] li button", { hasText: "Überblick" }).click();
     // Überschrift in die Logo-Schutzzone schieben ist per UI nicht möglich; stattdessen Archiv mit Verletzung importieren
     const { document, assets } = createSampleProject();
     document.scenes[1]!.elements[0]!.rect = { x: 1500, y: 40, width: 300, height: 100 };

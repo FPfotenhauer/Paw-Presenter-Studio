@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createSampleProject } from "@pps/examples";
 import { sniffImageMime, validateDocument, validatePlayerData } from "./index";
 
-function sample(): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(createSampleProject().document)) as Record<string, unknown>;
+function sample(mode: "slides" | "scroll" | "board" = "slides"): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(createSampleProject(mode).document)) as Record<string, unknown>;
 }
 
 describe("validateDocument", () => {
@@ -13,8 +13,8 @@ describe("validateDocument", () => {
   });
 
   it("lehnt eine ungültige Szenenreferenz sicher ab (P-05)", () => {
-    const doc = sample() as { sections: { instances: { sceneId: string }[] }[] };
-    doc.sections[0]!.instances[0]!.sceneId = "gibt-es-nicht";
+    const doc = sample() as { navigation: { instances: { sceneId: string }[] } };
+    doc.navigation.instances[0]!.sceneId = "gibt-es-nicht";
     const r = validateDocument(doc);
     expect(r.ok).toBe(false);
     expect(r.diagnostics.map((d) => d.code)).toContain("ref.scene");
@@ -29,12 +29,28 @@ describe("validateDocument", () => {
   });
 
   it("lehnt NaN/Infinity und Werte außerhalb der Grenzen ab", () => {
-    const doc = sample() as { sections: { placements?: { x: number }[] }[] };
-    const board = doc.sections.find((s) => s.placements)!;
-    board.placements![0]!.x = 1e12;
+    const doc = sample("board") as { navigation: { placements: { x: number }[] } };
+    doc.navigation.placements[0]!.x = 1e12;
     expect(validateDocument(doc).ok).toBe(false);
-    const doc2 = JSON.parse(JSON.stringify(sample()).replace('"scale":1}', '"scale":null}')) as unknown;
+    const doc2 = JSON.parse(JSON.stringify(sample("board")).replace('"scale":1}', '"scale":null}')) as unknown;
     expect(validateDocument(doc2).ok).toBe(false);
+  });
+
+  it("verlangt eine Navigation", () => {
+    const none = sample() as Record<string, unknown>;
+    delete none["navigation"];
+    expect(validateDocument(none).diagnostics.map((d) => d.code)).toContain("model.missing");
+    const legacy = sample() as Record<string, unknown>;
+    legacy["sections"] = [];
+    expect(validateDocument(legacy).diagnostics.map((d) => d.code)).toContain("model.unknownKey");
+  });
+
+  it("prüft den Token des Standard-Hintergrunds", () => {
+    const ok = sample() as { background?: { token: string } };
+    ok.background = { token: "color.surfaceAlt" };
+    expect(validateDocument(ok).ok).toBe(true);
+    ok.background = { token: "color.gibtsNicht" };
+    expect(validateDocument(ok).diagnostics.map((d) => d.code)).toContain("ref.token");
   });
 
   it("lehnt zukünftige und ungültige Schemaversionen ab", () => {
@@ -56,11 +72,11 @@ describe("validateDocument", () => {
   });
 
   it("verlangt Pfad-Referenzen auf vorhandene Fokuspunkte und konsistente Stationsreihenfolge", () => {
-    const doc = sample() as { sections: { path?: string[]; timeline?: { stations: { instanceId: string }[] } }[] };
-    doc.sections.find((s) => s.path)!.path!.push("unbekannt");
+    const doc = sample("board") as { navigation: { path?: string[]; timeline?: { stations: { instanceId: string }[] } } };
+    doc.navigation.path!.push("unbekannt");
     expect(validateDocument(doc).diagnostics.map((d) => d.code)).toContain("ref.focusPoint");
-    const t = sample() as typeof doc;
-    const st = t.sections.find((s) => s.timeline)!.timeline!.stations;
+    const t = sample("scroll") as typeof doc;
+    const st = t.navigation.timeline!.stations;
     [st[0]!.instanceId, st[1]!.instanceId] = [st[1]!.instanceId, st[0]!.instanceId];
     expect(validateDocument(t).diagnostics.map((d) => d.code)).toContain("ref.stationOrder");
   });

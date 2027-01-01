@@ -60,7 +60,7 @@ describe("Regelprüfung (CD-04, CD-06)", () => {
   it("prüft Pflichtgestaltung je Navigationsmodus (CD-09)", () => {
     const d = doc();
     const content = d.designSnapshot.pack.templates.find((t) => t.id === "content")!;
-    content.modes = ["slides"];
+    content.modes = ["board"];
     const codes = checkDesign(d).map((x) => x.code);
     expect(codes).toContain("design.templateModeUnsupported");
   });

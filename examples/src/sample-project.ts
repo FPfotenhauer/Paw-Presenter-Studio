@@ -1,11 +1,4 @@
-import type {
-  AssetDescriptor,
-  BoardSection,
-  PresentationDocument,
-  Scene,
-  ScrollSection,
-  SlidesSection,
-} from "@pps/model";
+import type { AssetDescriptor, Navigation, NavigationMode, PresentationDocument, Scene } from "@pps/model";
 import { EMBEDDED_ASSETS } from "./assets-data";
 import { createExampleDesignPack } from "./design-pack";
 
@@ -36,7 +29,7 @@ function contentScene(id: string, title: string, body: string): Scene {
 }
 
 /** Typisiertes, versioniertes Beispielprojekt mit Folien-, Scroll- und Boardabschnitt (A-02). */
-export function createSampleProject(): SampleProject {
+export function createSampleProject(mode: NavigationMode = "slides"): SampleProject {
   const testImage = EMBEDDED_ASSETS.find((a) => a.id === "test-image");
   if (!testImage) throw new Error("test-image fehlt in den eingebetteten Assets");
   const projectAssets: AssetDescriptor[] = [
@@ -87,52 +80,46 @@ export function createSampleProject(): SampleProject {
     readingOrder: ["outro-title"],
   };
 
-  const start: SlidesSection = {
-    id: "start",
-    title: "Einstieg",
-    mode: "slides",
-    instances: [
-      { id: "i-intro", sceneId: "intro" },
-      { id: "i-agenda", sceneId: "agenda" },
-    ],
-  };
-  const story: ScrollSection = {
-    id: "story",
-    title: "Historie",
-    mode: "scroll",
-    axis: "vertical",
-    instances: history.map((s) => ({ id: `i-${s.id}`, sceneId: s.id })),
-    timeline: {
-      stations: [
-        { id: "t1", label: "Papierzeit", date: "1990", instanceId: "i-h1" },
-        { id: "t2", label: "Fachverfahren", date: "2000", instanceId: "i-h2" },
-        { id: "t3", label: "Webanwendungen", date: "2010", instanceId: "i-h3" },
-        { id: "t4", label: "Integration", date: "Heute", instanceId: "i-h4" },
-      ],
-    },
-  };
-  const board: BoardSection = {
-    id: "overview",
-    title: "Architekturboard",
-    mode: "board",
-    placements: [
-      { id: "b1", sceneId: "a1", x: 0, y: 0, scale: 1 },
-      { id: "b2", sceneId: "a2", x: 2500, y: 400, scale: 1 },
-      { id: "b3", sceneId: "a3", x: 1200, y: 1500, scale: 0.8 },
-    ],
-    focusPoints: [
-      { id: "f1", label: "Fachverfahren", centerX: 960, centerY: 540, zoomFactor: 1 },
-      { id: "f2", label: "Schnittstellen", centerX: 3460, centerY: 940, zoomFactor: 1 },
-      { id: "f3", label: "Betrieb", centerX: 1840, centerY: 1932, zoomFactor: 1.2 },
-    ],
-    path: ["f1", "f2", "f3"],
-  };
-  const end: SlidesSection = {
-    id: "end",
-    title: "Abschluss",
-    mode: "slides",
-    instances: [{ id: "i-outro", sceneId: "outro" }],
-  };
+  // Die Navigation der Präsentation ist wählbar (ADR-012). Je Modus gibt es passende Beispielszenen.
+  const navigation: Navigation =
+    mode === "scroll"
+      ? {
+          mode: "scroll",
+          axis: "vertical",
+          instances: history.map((s) => ({ id: `i-${s.id}`, sceneId: s.id })),
+          timeline: {
+            stations: [
+              { id: "t1", label: "Papierzeit", date: "1990", instanceId: "i-h1" },
+              { id: "t2", label: "Fachverfahren", date: "2000", instanceId: "i-h2" },
+              { id: "t3", label: "Webanwendungen", date: "2010", instanceId: "i-h3" },
+              { id: "t4", label: "Integration", date: "Heute", instanceId: "i-h4" },
+            ],
+          },
+        }
+      : mode === "board"
+        ? {
+            mode: "board",
+            placements: [
+              { id: "b1", sceneId: "a1", x: 0, y: 0, scale: 1 },
+              { id: "b2", sceneId: "a2", x: 2500, y: 400, scale: 1 },
+              { id: "b3", sceneId: "a3", x: 1200, y: 1500, scale: 0.8 },
+            ],
+            focusPoints: [
+              { id: "f1", label: "Fachverfahren", centerX: 960, centerY: 540, zoomFactor: 1 },
+              { id: "f2", label: "Schnittstellen", centerX: 3460, centerY: 940, zoomFactor: 1 },
+              { id: "f3", label: "Betrieb", centerX: 1840, centerY: 1932, zoomFactor: 1.2 },
+            ],
+            path: ["f1", "f2", "f3"],
+          }
+        : {
+            mode: "slides",
+            instances: [
+              { id: "i-intro", sceneId: "intro" },
+              { id: "i-agenda", sceneId: "agenda" },
+              { id: "i-outro", sceneId: "outro" },
+            ],
+          };
+  const scenes = mode === "scroll" ? history : mode === "board" ? arch : [intro, agenda, outro];
 
   const document: PresentationDocument = {
     schemaVersion: 1,
@@ -141,8 +128,8 @@ export function createSampleProject(): SampleProject {
     description: "Beispielprojekt des vertikalen Schnitts",
     size: { width: 1920, height: 1080 },
     designSnapshot: { pack: createExampleDesignPack() },
-    scenes: [intro, agenda, ...history, ...arch, outro],
-    sections: [start, story, board, end],
+    scenes,
+    navigation,
     assets: projectAssets,
   };
 

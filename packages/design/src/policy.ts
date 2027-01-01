@@ -1,21 +1,17 @@
-import type { Diagnostic, Id, PresentationDocument, Scene, SectionMode } from "@pps/model";
+import type { Diagnostic, Id, PresentationDocument, Scene, NavigationMode } from "@pps/model";
 import { allAssetDescriptors, collectUsedAssetIds } from "@pps/model";
 import { findTemplate, rectsOverlap } from "./resolve";
 
-/** Modi, in denen jede Szene verwendet wird (nur verwendete Szenen werden geprüft). */
-function usedScenes(doc: PresentationDocument): Map<Id, { scene: Scene; modes: Set<SectionMode>; sectionId: Id }> {
-  const out = new Map<Id, { scene: Scene; modes: Set<SectionMode>; sectionId: Id }>();
+/** Verwendete Szenen und der Navigationsmodus, in dem sie verwendet werden (nur verwendete Szenen werden geprüft). */
+function usedScenes(doc: PresentationDocument): Map<Id, { scene: Scene; modes: Set<NavigationMode> }> {
+  const out = new Map<Id, { scene: Scene; modes: Set<NavigationMode> }>();
   const byId = new Map(doc.scenes.map((s) => [s.id, s]));
-  for (const section of doc.sections) {
-    const ids =
-      section.mode === "board" ? section.placements.map((p) => p.sceneId) : section.instances.map((i) => i.sceneId);
-    for (const id of ids) {
-      const scene = byId.get(id);
-      if (!scene) continue;
-      const entry = out.get(id) ?? { scene, modes: new Set<SectionMode>(), sectionId: section.id };
-      entry.modes.add(section.mode);
-      out.set(id, entry);
-    }
+  const nav = doc.navigation;
+  const ids = nav.mode === "board" ? nav.placements.map((p) => p.sceneId) : nav.instances.map((i) => i.sceneId);
+  for (const id of ids) {
+    const scene = byId.get(id);
+    if (!scene) continue;
+    out.set(id, { scene, modes: new Set<NavigationMode>([nav.mode]) });
   }
   return out;
 }
@@ -30,7 +26,7 @@ export function checkDesign(doc: PresentationDocument): Diagnostic[] {
   const out: Diagnostic[] = [];
   const used = usedScenes(doc);
 
-  for (const { scene, modes, sectionId } of used.values()) {
+  for (const { scene, modes } of used.values()) {
     const sp = `$.scenes[${doc.scenes.indexOf(scene)}]`;
     const template = findTemplate(pack, scene.layoutRef);
 
@@ -43,7 +39,6 @@ export function checkDesign(doc: PresentationDocument): Diagnostic[] {
             path: `${sp}.layoutRef`,
             params: { template: template.id, mode },
             sceneId: scene.id,
-            sectionId,
           });
         }
       }
@@ -59,7 +54,6 @@ export function checkDesign(doc: PresentationDocument): Diagnostic[] {
             path: `${sp}.layoutRef`,
             params: { elementId: policy.elementId },
             sceneId: scene.id,
-            sectionId,
             ruleId: policy.id,
           });
         }
@@ -74,8 +68,7 @@ export function checkDesign(doc: PresentationDocument): Diagnostic[] {
               path: `${sp}.elements[${ei}].rect`,
               params: { elementId: el.id, zoneId: zone.id },
               sceneId: scene.id,
-              sectionId,
-              ruleId: policy.id,
+                ruleId: policy.id,
             });
           }
         }

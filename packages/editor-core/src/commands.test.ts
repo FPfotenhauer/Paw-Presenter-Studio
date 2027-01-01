@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSampleProject } from "@pps/examples";
-import type { BoardSection, ScrollSection } from "@pps/model";
+import { createNeutralDesignPack } from "@pps/design";
+import type { BoardNavigation, ScrollNavigation } from "@pps/model";
 import { applyCommand } from "./commands";
 
 const base = () => createSampleProject().document;
@@ -11,22 +12,22 @@ function ok(r: ReturnType<typeof applyCommand>) {
 }
 
 describe("Dokument-Commands", () => {
-  it("AddScene erzeugt Szene aus Vorlage in Folien-, Scroll- und Boardabschnitt, ohne das Original zu ändern", () => {
+  it("AddScene erzeugt Szene aus Vorlage im Folien-, Scroll- und Boardabschnitt, ohne das Original zu ändern", () => {
     const doc = base();
     const before = JSON.stringify(doc);
-    let r = ok(applyCommand(doc, { type: "AddScene", sectionId: "start", title: "Neu" }));
+    const r = ok(applyCommand(doc, { type: "AddScene", title: "Neu" }));
     expect(r.document.scenes).toHaveLength(doc.scenes.length + 1);
-    expect(r.document.sections[0]).toMatchObject({ instances: expect.arrayContaining([expect.objectContaining({ sceneId: r.createdSceneId })]) });
+    expect(r.document.navigation).toMatchObject({ instances: expect.arrayContaining([expect.objectContaining({ sceneId: r.createdSceneId })]) });
     expect(r.document.scenes.at(-1)?.elements).toHaveLength(2);
     expect(r.document.scenes.at(-1)?.layoutRef).toBe("content");
 
-    r = ok(applyCommand(r.document, { type: "AddScene", sectionId: "story", title: "Heute+1" }));
-    const story = r.document.sections[1] as ScrollSection;
+    const scroll = ok(applyCommand(createSampleProject("scroll").document, { type: "AddScene", title: "Heute+1" }));
+    const story = scroll.document.navigation as ScrollNavigation;
     expect(story.timeline?.stations).toHaveLength(5);
     expect(story.timeline?.stations.at(-1)?.label).toBe("Heute+1");
 
-    r = ok(applyCommand(r.document, { type: "AddScene", sectionId: "overview", title: "Extra" }));
-    const board = r.document.sections[2] as BoardSection;
+    const boardDoc = ok(applyCommand(createSampleProject("board").document, { type: "AddScene", title: "Extra" })).document;
+    const board = boardDoc.navigation as BoardNavigation;
     expect(board.placements).toHaveLength(4);
     expect(board.path).toHaveLength(4);
     expect(JSON.stringify(doc)).toBe(before);
@@ -43,35 +44,90 @@ describe("Dokument-Commands", () => {
   });
 
   it("Timeline: Stationen bearbeiten, umsortieren und entfernen (S-04)", () => {
-    const doc = base();
-    let r = ok(applyCommand(doc, { type: "UpdateTimelineStation", sectionId: "story", stationId: "t2", label: "Fachverfahren II", date: "2005" }));
-    expect((r.document.sections[1] as ScrollSection).timeline?.stations[1]).toMatchObject({ label: "Fachverfahren II", date: "2005" });
-    r = ok(applyCommand(r.document, { type: "MoveTimelineStation", sectionId: "story", stationId: "t3", delta: -1 }));
-    const story = r.document.sections[1] as ScrollSection;
+    const doc = createSampleProject("scroll").document;
+    let r = ok(applyCommand(doc, { type: "UpdateTimelineStation", stationId: "t2", label: "Fachverfahren II", date: "2005" }));
+    expect((r.document.navigation as ScrollNavigation).timeline?.stations[1]).toMatchObject({ label: "Fachverfahren II", date: "2005" });
+    r = ok(applyCommand(r.document, { type: "MoveTimelineStation", stationId: "t3", delta: -1 }));
+    const story = r.document.navigation as ScrollNavigation;
     expect(story.timeline?.stations.map((s) => s.id)).toEqual(["t1", "t3", "t2", "t4"]);
     expect(story.instances.map((i) => i.id)).toEqual(["i-h1", "i-h3", "i-h2", "i-h4"]);
-    r = ok(applyCommand(r.document, { type: "RemoveTimelineStation", sectionId: "story", stationId: "t1" }));
-    expect((r.document.sections[1] as ScrollSection).timeline?.stations).toHaveLength(3);
+    r = ok(applyCommand(r.document, { type: "RemoveTimelineStation", stationId: "t1" }));
+    expect((r.document.navigation as ScrollNavigation).timeline?.stations).toHaveLength(3);
     expect(r.document.scenes.find((s) => s.id === "h1")).toBeUndefined();
     // am Rand: unverändert
-    const same = ok(applyCommand(r.document, { type: "MoveTimelineStation", sectionId: "story", stationId: "t3", delta: -1 }));
+    const same = ok(applyCommand(r.document, { type: "MoveTimelineStation", stationId: "t3", delta: -1 }));
     expect(same.document).toBe(r.document);
   });
 
   it("Board: Zahlenfelder für Platzierung und Fokuspunkt (B-07)", () => {
-    const doc = base();
-    let r = ok(applyCommand(doc, { type: "MoveBoardPlacement", sectionId: "overview", placementId: "b2", x: 3000, y: 100 }));
-    expect((r.document.sections[2] as BoardSection).placements[1]).toMatchObject({ x: 3000, y: 100 });
-    r = ok(applyCommand(r.document, { type: "UpdateFocusPoint", sectionId: "overview", focusPointId: "f2", patch: { zoomFactor: 2, label: "X" } }));
-    expect((r.document.sections[2] as BoardSection).focusPoints[1]).toMatchObject({ zoomFactor: 2, label: "X" });
+    const doc = createSampleProject("board").document;
+    let r = ok(applyCommand(doc, { type: "MoveBoardPlacement", placementId: "b2", x: 3000, y: 100 }));
+    expect((r.document.navigation as BoardNavigation).placements[1]).toMatchObject({ x: 3000, y: 100 });
+    r = ok(applyCommand(r.document, { type: "UpdateFocusPoint", focusPointId: "f2", patch: { zoomFactor: 2, label: "X" } }));
+    expect((r.document.navigation as BoardNavigation).focusPoints[1]).toMatchObject({ zoomFactor: 2, label: "X" });
   });
 
   it("lehnt Änderungen ab, die das Dokument ungültig machen", () => {
-    const doc = base();
-    expect(applyCommand(doc, { type: "MoveBoardPlacement", sectionId: "overview", placementId: "b1", x: Number.NaN, y: 0 }).ok).toBe(false);
-    expect(applyCommand(doc, { type: "MoveBoardPlacement", sectionId: "overview", placementId: "b1", x: 1e12, y: 0 }).ok).toBe(false);
+    const doc = createSampleProject("board").document;
+    expect(applyCommand(doc, { type: "MoveBoardPlacement", placementId: "b1", x: Number.NaN, y: 0 }).ok).toBe(false);
+    expect(applyCommand(doc, { type: "MoveBoardPlacement", placementId: "b1", x: 1e12, y: 0 }).ok).toBe(false);
     expect(applyCommand(doc, { type: "SetSceneTitle", sceneId: "intro", title: "" }).ok).toBe(false);
-    expect(applyCommand(doc, { type: "AddScene", sectionId: "nope" }).ok).toBe(false);
-    expect(applyCommand(doc, { type: "AddScene", sectionId: "start", templateId: "nope" }).ok).toBe(false);
+    expect(applyCommand(doc, { type: "AddScene", templateId: "nope" }).ok).toBe(false);
+  });
+
+  it("SetPresentationTitle und SetSceneBackground setzen bzw. entfernen Werte und prüfen Token-Referenzen", () => {
+    const doc = base();
+    const titled = ok(applyCommand(doc, { type: "SetPresentationTitle", title: "Anfang" }));
+    expect(titled.document.title).toBe("Anfang");
+    expect(applyCommand(doc, { type: "SetPresentationTitle", title: "" }).ok).toBe(false);
+
+    const bg = ok(applyCommand(doc, { type: "SetSceneBackground", sceneId: "intro", token: "color.surfaceAlt" }));
+    expect(bg.document.scenes[0]?.background).toEqual({ token: "color.surfaceAlt" });
+    const reset = ok(applyCommand(bg.document, { type: "SetSceneBackground", sceneId: "intro" }));
+    expect(reset.document.scenes[0]?.background).toBeUndefined();
+    expect(applyCommand(doc, { type: "SetSceneBackground", sceneId: "intro", token: "color.gibtsNicht" }).ok).toBe(false);
+  });
+
+  it("SetNavigationMode wandelt den Abschnitt um und behält alle Szenen in Reihenfolge", () => {
+    const doc = base();
+    const ids = doc.scenes.map((sc) => sc.id);
+    const scroll = ok(applyCommand(doc, { type: "SetNavigationMode", mode: "scroll" })).document.navigation as ScrollNavigation;
+    expect(scroll.mode).toBe("scroll");
+    expect(scroll.instances.map((i) => i.sceneId)).toEqual(ids);
+    expect(scroll.timeline?.stations).toHaveLength(ids.length);
+    const board = ok(applyCommand(doc, { type: "SetNavigationMode", mode: "board" })).document.navigation as BoardNavigation;
+    expect(board.placements.map((p) => p.sceneId)).toEqual(ids);
+    expect(board.path).toHaveLength(ids.length);
+    expect(board.placements[1]!.x).toBeGreaterThan(board.placements[0]!.x + doc.size.width);
+    const asBoard = ok(applyCommand(doc, { type: "SetNavigationMode", mode: "board" })).document;
+    const back = ok(applyCommand(asBoard, { type: "SetNavigationMode", mode: "slides" }));
+    expect(back.document.navigation.mode).toBe("slides");
+    expect(ok(applyCommand(doc, { type: "SetNavigationMode", mode: "slides" })).document).toBe(doc);
+  });
+
+  it("SetPresentationBackground setzt und entfernt den Standardhintergrund", () => {
+    const doc = base();
+    const r = ok(applyCommand(doc, { type: "SetPresentationBackground", token: "color.surfaceAlt" }));
+    expect(r.document.background).toEqual({ token: "color.surfaceAlt" });
+    expect(ok(applyCommand(r.document, { type: "SetPresentationBackground" })).document.background).toBeUndefined();
+    expect(applyCommand(doc, { type: "SetPresentationBackground", token: "color.nix" }).ok).toBe(false);
+  });
+
+  it("SetPresentationSize ändert die Szenengröße und prüft Grenzen", () => {
+    const doc = base();
+    expect(ok(applyCommand(doc, { type: "SetPresentationSize", size: { width: 1600, height: 1200 } })).document.size).toEqual({ width: 1600, height: 1200 });
+    expect(applyCommand(doc, { type: "SetPresentationSize", size: { width: 10, height: 1200 } }).ok).toBe(false);
+  });
+
+  it("ChangeDesignPack ersetzt den Snapshot und bereinigt ungültige Referenzen, ohne Inhalte zu löschen", () => {
+    const doc = base();
+    const neutral = createNeutralDesignPack();
+    const withBg = ok(applyCommand(doc, { type: "SetSceneBackground", sceneId: "intro", token: "color.surfaceAlt" })).document;
+    const r = ok(applyCommand(withBg, { type: "ChangeDesignPack", pack: neutral }));
+    expect(r.document.designSnapshot.pack.id).toBe(neutral.id);
+    expect(r.document.scenes[0]?.background).toBeUndefined();
+    // Vorlagen-IDs bleiben erhalten, wo das neue Paket sie ebenfalls kennt
+    expect(r.document.scenes.every((sc) => !sc.layoutRef || r.document.designSnapshot.pack.templates.some((t) => t.id === sc.layoutRef))).toBe(true);
+    expect(r.document.scenes.map((sc) => sc.elements.length)).toEqual(withBg.scenes.map((sc) => sc.elements.length));
   });
 });

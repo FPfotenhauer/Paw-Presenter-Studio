@@ -1,26 +1,26 @@
-import type { SlidesSection } from "@pps/model";
+import type { SlidesNavigation } from "@pps/model";
 import { createSceneFrame, fitScale, renderScene } from "@pps/renderer";
-import type { ControllerContext, NavigationResult, SectionController, SectionViewState } from "./controller";
+import type { ControllerContext, NavigationResult, NavigationController, NavigationViewState } from "./controller";
 import type { PlayerAction } from "./keys";
 import { t } from "./messages";
 
-export function createSlideController(ctx: ControllerContext, section: SlidesSection): SectionController {
+export function createSlideController(ctx: ControllerContext, nav: SlidesNavigation): NavigationController {
   let host: HTMLElement | undefined;
   let viewport: HTMLElement | undefined;
   let index = 0;
   let observer: ResizeObserver | undefined;
   let onResize: (() => void) | undefined;
-  const total = section.instances.length;
+  const total = nav.instances.length;
 
   function show(): void {
     if (!host || !viewport) return;
     viewport.replaceChildren();
-    const instance = section.instances[index];
+    const instance = nav.instances[index];
     const scene = instance && ctx.scenes.get(instance.sceneId);
     if (!scene) {
       const empty = ctx.doc.createElement("p");
       empty.classList.add("pps-empty");
-      empty.textContent = t("player.emptySection");
+      empty.textContent = t("player.emptyPresentation");
       viewport.appendChild(empty);
       return;
     }
@@ -32,7 +32,7 @@ export function createSlideController(ctx: ControllerContext, section: SlidesSec
   }
 
   function go(target: number): NavigationResult {
-    if (target < 0 || target >= total) return "at-section-boundary";
+    if (target < 0 || target >= total) return "at-boundary";
     index = target;
     show();
     return "moved";
@@ -67,8 +67,8 @@ export function createSlideController(ctx: ControllerContext, section: SlidesSec
       }
       return false;
     },
-    snapshot: (): SectionViewState => ({ kind: "slides", index }),
-    status: () => (total === 0 ? t("player.emptySection") : t("player.slideStatus", { index: index + 1, total })),
+    snapshot: (): NavigationViewState => ({ kind: "slides", index }),
+    status: () => (total === 0 ? t("player.emptyPresentation") : t("player.slideStatus", { index: index + 1, total })),
     dispose() {
       observer?.disconnect();
       if (onResize) ctx.win.removeEventListener("resize", onResize);

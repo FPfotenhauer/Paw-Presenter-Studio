@@ -5,7 +5,7 @@ import type {
   FixedElement,
   LayoutTemplate,
   Policy,
-  SectionMode,
+  NavigationMode,
   TemplateSlot,
   TextRoleDef,
   TokenValue,
@@ -29,7 +29,7 @@ import {
   registerId,
 } from "./reader";
 
-const MODES: readonly SectionMode[] = ["slides", "scroll", "board"];
+const MODES: readonly NavigationMode[] = ["slides", "scroll", "board"];
 const SEVERITIES = ["info", "warning", "error"] as const;
 const TAGS = ["h1", "h2", "h3", "p"] as const;
 
@@ -194,9 +194,9 @@ function readTemplates(
     if (id) registerId(seenTemplates, id, `${p}.id`, c);
     const name = readString(o, "name", p, c, { min: 1 });
     const modesRaw = readArray(o, "modes", p, c, MODES.length);
-    const modes: SectionMode[] = [];
+    const modes: NavigationMode[] = [];
     modesRaw?.forEach((m, mi) => {
-      if (typeof m === "string" && MODES.includes(m as SectionMode)) modes.push(m as SectionMode);
+      if (typeof m === "string" && MODES.includes(m as NavigationMode)) modes.push(m as NavigationMode);
       else c.add("model.badEnum", `${p}.modes[${mi}]`, { allowed: MODES.join(", ") });
     });
     const local = new Map<string, string>();

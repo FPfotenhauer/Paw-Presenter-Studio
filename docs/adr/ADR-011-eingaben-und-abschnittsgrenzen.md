@@ -1,3 +1,5 @@
+> **Teilweise ersetzt durch [ADR-012](ADR-012-navigation-statt-abschnitten.md):** Es gibt nur noch eine Navigation; Abschnittsrand, Abschnittsnavigation und die Tasten `[`/`]` entfallen. Am Anfang/Ende erscheint nur ein Hinweis. Die übrige Tastenbelegung gilt weiter.
+
 # ADR-011: Tastaturbelegung und Abschnittsgrenzen
 
 **Status:** Akzeptiert (vom Projektverantwortlichen bestätigt) · **Anforderungen:** N-02, N-03, B-06, S-01, Q-08, A-09 · **arc42:** §5.2, §8.3

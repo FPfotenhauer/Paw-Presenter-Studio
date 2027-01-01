@@ -1,5 +1,5 @@
 import type { Size } from "@pps/model";
-import type { BoardSection } from "@pps/model";
+import type { BoardNavigation } from "@pps/model";
 import {
   cameraFromFocus,
   clampCamera,
@@ -25,21 +25,21 @@ export interface BoardNavState {
 
 export type BoardMoveResult =
   | { moved: true; state: BoardNavState }
-  | { moved: false; state: BoardNavState; reason: "at-section-boundary" | "empty-path" };
+  | { moved: false; state: BoardNavState; reason: "at-boundary" | "empty-path" };
 
 export interface BoardContext {
-  section: BoardSection;
+  nav: BoardNavigation;
   reference: Size;
 }
 
 function focusCamera(ctx: BoardContext, pathIndex: number): Camera | undefined {
-  const id = ctx.section.path[pathIndex];
-  const focus = ctx.section.focusPoints.find((f) => f.id === id);
+  const id = ctx.nav.path[pathIndex];
+  const focus = ctx.nav.focusPoints.find((f) => f.id === id);
   return focus ? cameraFromFocus(focus) : undefined;
 }
 
 export function worldBounds(ctx: BoardContext, margin = 2000): Bounds {
-  const b = placementBounds(ctx.section.placements, ctx.reference) ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const b = placementBounds(ctx.nav.placements, ctx.reference) ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   return { minX: b.minX - margin, minY: b.minY - margin, maxX: b.maxX + margin, maxY: b.maxY + margin };
 }
 
@@ -51,7 +51,7 @@ export function initialBoardState(ctx: BoardContext, viewport: Size): BoardNavSt
 }
 
 export function overviewCamera(ctx: BoardContext, viewport: Size): Camera {
-  const b = placementBounds(ctx.section.placements, ctx.reference);
+  const b = placementBounds(ctx.nav.placements, ctx.reference);
   return b ? fitToBounds(b, viewport, ctx.reference) : { cx: ctx.reference.width / 2, cy: ctx.reference.height / 2, z: 1 };
 }
 
@@ -67,18 +67,18 @@ export function goToPathIndex(ctx: BoardContext, state: BoardNavState, index: nu
  * Am Pfadende wird der Abschnittsrand gemeldet; ein Wechsel erfolgt nur durch den Koordinator.
  */
 export function nextPathPoint(ctx: BoardContext, state: BoardNavState): BoardMoveResult {
-  if (ctx.section.path.length === 0) return { moved: false, state, reason: "empty-path" };
+  if (ctx.nav.path.length === 0) return { moved: false, state, reason: "empty-path" };
   const target = state.pathIndex + 1;
-  if (target >= ctx.section.path.length) return { moved: false, state, reason: "at-section-boundary" };
+  if (target >= ctx.nav.path.length) return { moved: false, state, reason: "at-boundary" };
   return goToPathIndex(ctx, state, target);
 }
 
 export function previousPathPoint(ctx: BoardContext, state: BoardNavState): BoardMoveResult {
-  if (ctx.section.path.length === 0) return { moved: false, state, reason: "empty-path" };
+  if (ctx.nav.path.length === 0) return { moved: false, state, reason: "empty-path" };
   // Aus freier Exploration: erst zurück zum zuletzt erreichten Punkt, dann weiter rückwärts.
   if (state.mode === "free") return goToPathIndex(ctx, state, state.pathIndex);
   const target = state.pathIndex - 1;
-  if (target < 0) return { moved: false, state, reason: "at-section-boundary" };
+  if (target < 0) return { moved: false, state, reason: "at-boundary" };
   return goToPathIndex(ctx, state, target);
 }
 
@@ -109,5 +109,5 @@ export function zoomFree(
 
 /** Pfadpunkt, dessen Kamera dem aktuellen Zustand am nächsten ist – Basis der Orientierungsanzeige. */
 export function isAtPathPoint(ctx: BoardContext, state: BoardNavState): boolean {
-  return state.mode === "guided" && ctx.section.path.length > 0;
+  return state.mode === "guided" && ctx.nav.path.length > 0;
 }
