@@ -4,10 +4,11 @@ import type { StartLayout } from "@pps/editor-core";
 import type { DesignChoice } from "../stores/project";
 import { t } from "../i18n/de";
 
-const props = defineProps<{ open: boolean; dirty: boolean; designs: DesignChoice[] }>();
+const props = defineProps<{ open: boolean; dirty: boolean; designs: DesignChoice[]; lastImported?: number | undefined }>();
 const emit = defineEmits<{
   close: [];
   create: [input: { title: string; description: string; start: StartLayout; designIndex: number }];
+  importDesign: [];
 }>();
 
 const dialog = ref<HTMLDialogElement | null>(null);
@@ -33,6 +34,14 @@ watch(
       await nextTick();
       titleInput.value?.focus();
     } else if (!open && el.open) el.close();
+  },
+);
+
+// Ein soeben importiertes Paket wird vorausgewählt.
+watch(
+  () => props.lastImported,
+  (index) => {
+    if (index !== undefined && props.open) designIndex.value = index;
   },
 );
 
@@ -68,11 +77,12 @@ function submit(): void {
       <label class="field">
         <span>{{ t("app.new.design") }}</span>
         <select v-model.number="designIndex" data-testid="new-design">
-          <option v-for="(d, i) in designs" :key="d.pack.id" :value="i">
+          <option v-for="(d, i) in designs" :key="`${d.pack.id}@${d.pack.version}`" :value="i">
             {{ d.none ? t("app.new.designNone") : t("app.new.designValue", { name: d.pack.name, version: d.pack.version }) }}
           </option>
         </select>
       </label>
+      <button type="button" class="btn small" data-testid="new-import-design" @click="emit('importDesign')">{{ t("app.designImport") }}</button>
       <fieldset class="field radio">
         <legend>{{ t("app.new.start") }}</legend>
         <label><input v-model="start" type="radio" value="title" name="start" data-testid="new-start-title" /> {{ t("app.new.start.title") }}</label>

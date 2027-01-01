@@ -134,6 +134,7 @@ export function createSampleProject(mode: NavigationMode = "slides"): SampleProj
   };
 
   const assets = new Map<string, Uint8Array>();
-  for (const a of EMBEDDED_ASSETS) assets.set(a.id, decodeBase64(a.base64));
+  // nur die vom Beispielprojekt und seinem Designpaket verwendeten Medien
+  for (const a of EMBEDDED_ASSETS) if (a.id === "test-image" || a.id === "brand-logo") assets.set(a.id, decodeBase64(a.base64));
   return { document, assets };
 }

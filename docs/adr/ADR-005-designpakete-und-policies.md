@@ -17,9 +17,11 @@ Corporate Design braucht reproduzierbare Darstellung, prüfbare Regeln und keine
 Unit- und E2E-Tests: Primärfarbwechsel, Fallback, fehlendes Logo blockiert, Schutzzone nur Warnung, v2-Paket verändert Projekt mit v1 nicht, nicht exportierbare Ressource blockiert.
 
 ## Folgen / offen
-- Nicht umgesetzt: `allowedFonts`, `lockOverride`, Größenregeln (CD-05), Paketimport/-export, Upgrade-Vorschau (CD-07), Rahmenmarken im Board (CD-09), Schrifteinbettung (CD-10).
+- Nicht umgesetzt: `allowedFonts`, `lockOverride`, Größenregeln (CD-05), Upgrade-Vorschau (CD-07), Rahmenmarken im Board (CD-09), Schrifteinbettung (CD-10).
 - Regeln sind Schutz vor Versehen, keine Zugriffskontrolle; die Oberfläche weist darauf hin.
 - Das Beispielpaket ist fiktiv; Logo und Testbild wurden selbst erzeugt (`scripts/generate-assets.mjs`).
+
+> Paketimport/-export (`.hdesign`) und mehrere Beispielpakete: siehe [ADR-013](ADR-013-designpaket-archiv-und-bibliothek.md).
 
 ## Nachtrag: Designpaket ist optional
 

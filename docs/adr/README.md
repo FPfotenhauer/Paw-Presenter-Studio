@@ -16,3 +16,4 @@ Format: Status, Kontext, Optionen, Entscheidung, Folgen, Anforderungs-IDs. Statu
 | [010](ADR-010-kamera-und-boardnavigation.md) | Kameramathematik und Boardnavigation | Akzeptiert |
 | [011](ADR-011-eingaben-und-abschnittsgrenzen.md) | Tastaturbelegung und Abschnittsgrenzen | Akzeptiert |
 | [012](ADR-012-navigation-statt-abschnitten.md) | Eine Navigation pro Präsentation statt Abschnitten | Akzeptiert (Entscheidung des Projektverantwortlichen) |
+| [013](ADR-013-designpaket-archiv-und-bibliothek.md) | Designpaket-Archiv `.hdesign` und Paketbibliothek | Akzeptiert |

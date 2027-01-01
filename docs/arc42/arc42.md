@@ -122,9 +122,9 @@ Vier getrennte Verantwortlichkeiten bilden das System:
 3. **Navigation:** Wie bewegt sich der Betrachter durch bzw. über Inhalte?
 4. **Designauflösung und Regelprüfung:** Welche institutionellen Vorgaben gelten?
 
-Alle Präsentationsformen verwenden dieselben Element- und Szenentypsysteme. Ein Abschnitt wählt die Navigationsstrategie. Eine Timeline ist im MVP eine strukturelle Vorlage mit Stationen für Scroll oder Board; sie erzwingt keine vierte Laufzeit.
+Alle Präsentationsformen verwenden dieselben Element- und Szenentypsysteme. Die Navigation der Präsentation wählt die Navigationsstrategie (Folien, Scroll oder Board; genau eine je Präsentation, ADR-012). Eine Timeline ist im MVP eine strukturelle Vorlage mit Stationen für Scroll oder Board; sie erzwingt keine vierte Laufzeit.
 
-Ein Wechsel des Abschnittsmodus wird im Editor explizit bestätigt. Beim Wechsel in einen Boardabschnitt erzeugt der Editor deterministische Standardplatzierungen, vorhandene Boarddaten bleiben bei einem Moduswechsel nur erhalten, sofern sie im Editor als reversibler Entwurf verwaltet werden; das persistierte aktive Abschnittsmodell enthält ausschließlich die zum Modus gehörenden Daten. Verlust relevanter Layoutdaten erfordert Hinweis und Undo-Möglichkeit.
+Ein Wechsel des Navigationsmodus erhält alle Szenen in ihrer Reihenfolge. Beim Wechsel in den Boardmodus erzeugt der Editor deterministische Standardplatzierungen (eine Reihe, ein Fokuspunkt je Szene), beim Wechsel in den Scrollmodus eine Timeline mit einer Station je Szene; das persistierte Modell enthält ausschließlich die zum aktiven Modus gehörenden Daten. Moduseigene Daten des vorherigen Modus (z. B. Board-Positionen) gehen beim Wechsel verloren; ein Rückgängig-Mechanismus (P-04) ist noch nicht umgesetzt.
 
 ### 4.2 Webnative Präsentationslaufzeit statt Bindung an ein Framework
 
@@ -199,7 +199,7 @@ Pfeile zeigen zulässige Abhängigkeiten, nicht den Aufruf jedes Pakets in jeder
 | assets | Medien-ID, MIME-/Größenprüfung, Asset-Verzeichnis und Resolver-Vertrag | Keine hardcodierten externen URLs; Resolver erhält validierte Asset-Daten |
 | editor-core | Selektion, Dokument-Commands, History, Änderungsvalidierung | Dokumentzustand zentral; Vue-Store als UI-Adapter |
 | renderer | Scene-/Elementrenderer, skalierte Darstellung, sichere Ausgabe | Gemeinsames Rendering in Editor, Vorschau und Export |
-| player | Modussteuerung, Abschnittsnavigation, Kamerazustände und Eingaben | Nur Laufzeitzustand; verändert Dokument nicht |
+| player | Modussteuerung, Kamerazustände und Eingaben | Nur Laufzeitzustand; verändert Dokument nicht |
 | project-storage | Archive, Import/Export des bearbeitbaren Projekts, IndexedDB | Transaktionaler Import, Quota-Fehler, kein Zugriff im HTML-Player |
 | export-html | Validierung, Reduktion auf Playerdaten, Bundle/Assets sicher in HTML einbetten | Keine Editorhistorie, private Notizen, Secrets oder externen Abhängigkeiten |
 | apps/editor | UI, Shortcuts, Eigenschaften, Vorlagen-/Paketverwaltung und Vorschau | Orchestriert, enthält keine zweite fachliche Datenlogik |
@@ -211,22 +211,22 @@ Der Player koordiniert mehrere Strategien über einen gemeinsamen Vertrag. Die k
 ```ts
 // Entwurf einer Schnittstelle, kein bereits verbindlicher Bibliothekscode
 interface NavigationController {
-  mount(context: NavigationContext, restore?: SectionViewState): void;
+  mount(context: NavigationContext, restore?: NavigationViewState): void;
   next(): NavigationResult;
   previous(): NavigationResult;
   focus(target: NavigationTarget): boolean;
-  snapshot(): SectionViewState;
+  snapshot(): NavigationViewState;
   dispose(): void;
 }
 
-type NavigationResult = "moved" | "at-section-boundary" | "not-applicable";
+type NavigationResult = "moved" | "at-boundary" | "not-applicable";
 ```
 
-Der übergeordnete SectionCoordinator entscheidet bei einer Grenze, ob sichtbare Nutzeraktion den nächsten Abschnitt öffnet. Ein Story-Ende, das Ende des Scrollbereichs oder der Boardrand allein löst keinen abrupten Wechsel aus. Innerhalb des Boards besitzt der Controller getrennte Zustände für den geführten Pfad und freie Kameranavigation.
+Die Player-Hülle reagiert auf eine Grenze nur mit einem Hinweis („Ende/Anfang der Präsentation“); ein Story-Ende, das Ende des Scrollbereichs oder der Boardrand löst nie einen abrupten Wechsel aus. Innerhalb des Boards besitzt der Controller getrennte Zustände für den geführten Pfad und freie Kameranavigation.
 
 | Komponente | Zuständigkeit |
 |---|---|
-| SectionCoordinator | Aktiver Abschnitt, Moduswechsel, Erhalt temporärer Positionszustände |
+| Player-Hülle | Aktive Navigation, Eingabeverteilung, Statusmeldungen, Vollbild, reduzierte Bewegung |
 | SlideController | Aktive Szeneninstanz, diskrete Navigation |
 | ScrollController | Scrollposition, aktives Ankerziel, Sichtbarkeitsbestimmung, native Eingaben |
 | BoardController | Kamera, Pfadindex, freie/geführte Navigation |
@@ -311,24 +311,18 @@ sequenceDiagram
 
 Fehlerhafter Paketimport ändert die aktuelle Bibliothek und das Dokument nicht. Eingebettete Fonts und Logos werden vor Verwendung validiert.
 
-### 6.2 Modusübergreifende Wiedergabe
+### 6.2 Wiedergabe je Navigationsmodus
 
 ```mermaid
 flowchart LR
-    A[Einführung · Folien]
-    B[Historie · Scroll]
-    C[Architektur · Board]
-    D[Fazit · Folien]
-    A -->|Abschnitt wechseln| B
-    B -->|Abschnitt wechseln| C
-    C -->|Abschnitt wechseln| D
-    D -.->|Zurück / restaurieren| C
-    C --> E[Geführter Pfad P1,P2,P3]
+    A[Präsentation · Navigation Board] --> E[Geführter Pfad P1,P2,P3]
     E --> F[Freie Kamera]
     F -->|Zum Pfad| E
+    F -->|Übersicht| G[Gesamtansicht]
+    G -->|Zum Pfad| E
 ```
 
-Die Abschnittspositionen werden im temporären Playerzustand gehalten. Ein Rückwechsel restauriert den zuletzt besuchten Zustand derselben Player-Sitzung, beim erstmaligen Besuch gilt der Startzustand. Beim Boardwechsel in freie Navigation wird der zuletzt geführte Pfadpunkt nicht verloren.
+Jede Präsentation hat genau eine Navigation (ADR-012): Folien (diskret), Scroll (kontinuierlich, optional mit Timeline) oder Board (räumlich mit Pfad). Positionen werden im temporären Playerzustand gehalten und nie ins Dokument geschrieben. Beim Boardwechsel in freie Navigation wird der zuletzt geführte Pfadpunkt nicht verloren. Mehrere Navigationsteile mit Wechsel zwischen den Modi (früher Abschnittswechsel, N-03/N-04) sind im MVP nicht vorgesehen.
 
 ### 6.3 HTML-Export und Offlinewiedergabe
 
@@ -412,11 +406,11 @@ Vorgeschlagene logisch getrennte Entitäten:
 
 | Entität | Wesentliche Eigenschaften |
 |---|---|
-| PresentationDocument | schemaVersion, id, title, size, designSnapshot, scenes, sections, assets |
+| PresentationDocument | schemaVersion, id, title, size, designSnapshot, scenes, background (optionaler Standard-Hintergrund), navigation, assets |
 | Scene | stabile id, title, background, layoutRef, elements, readingOrder |
 | Element | discriminated union per type, id, rect, zIndex, content, style/role |
-| Section | id, title, mode, geordnete Szeneninstanzen oder Boardplatzierungen |
-| SceneInstance | id, sceneId; Referenz mehrerer Abschnitte auf dieselbe Szene ist datenmodellseitig möglich |
+| Navigation | mode (`slides` \| `scroll` \| `board`), geordnete Szeneninstanzen (Folien, Scroll; Scroll optional mit Timeline) oder Boardplatzierungen mit Fokuspunkten und Pfad (Board) |
+| SceneInstance | id, sceneId; mehrfache Referenz auf dieselbe Szene ist datenmodellseitig möglich |
 | BoardPlacement | id, sceneId, x/y, scale; logische Größe aus referenzierter Szene |
 | FocusPoint | id, label, zoomFactor, centerX/centerY |
 | BoardPath | geordnete FocusPoint-IDs; kein Sortieren nach Raumkoordinaten |
@@ -430,13 +424,13 @@ Im MVP werden Szenen beim Einfügen standardmäßig als unabhängig bearbeitbare
 erDiagram
     PRESENTATION ||--|| DESIGN_SNAPSHOT : verwendet
     PRESENTATION ||--o{ SCENE : enthaelt
-    PRESENTATION ||--o{ SECTION : gliedert
+    PRESENTATION ||--|| NAVIGATION : durchlaeuft
     PRESENTATION ||--o{ ASSET : speichert
     SCENE ||--o{ ELEMENT : enthaelt
-    SECTION ||--o{ SCENE_INSTANCE : platziert
+    NAVIGATION ||--o{ SCENE_INSTANCE : platziert
     SCENE ||--o{ SCENE_INSTANCE : referenziert
-    SECTION ||--o{ FOCUS_POINT : definiert
-    SECTION ||--o{ TIMELINE_STATION : ordnet
+    NAVIGATION ||--o{ FOCUS_POINT : definiert
+    NAVIGATION ||--o{ TIMELINE_STATION : ordnet
 ```
 
 Beispiel eines **absichtlich verkürzten Modell-Ausschnitts** (illustrativ, kein vollständiges Importschema):
@@ -474,47 +468,24 @@ Beispiel eines **absichtlich verkürzten Modell-Ausschnitts** (illustrativ, kein
     { "id": "architecture", "title": "Architektur", "elements": [], "readingOrder": [] },
     { "id": "outlook", "title": "Ausblick", "elements": [], "readingOrder": [] }
   ],
-  "sections": [
-    {
-      "id": "start",
-      "title": "Einstieg",
-      "mode": "slides",
-      "instances": [{ "id": "i-intro", "sceneId": "intro" }]
-    },
-    {
-      "id": "story",
-      "title": "Historie",
-      "mode": "scroll",
-      "axis": "vertical",
-      "instances": [{ "id": "i-history", "sceneId": "history" }],
-      "timeline": { "stations": [{ "id": "t1", "label": "Beginn", "instanceId": "i-history" }] }
-    },
-    {
-      "id": "overview",
-      "title": "Architekturboard",
-      "mode": "board",
-      "placements": [
-        { "id": "b1", "sceneId": "architecture", "x": 0, "y": 0, "scale": 1 },
-        { "id": "b2", "sceneId": "outlook", "x": 2500, "y": 500, "scale": 0.8 }
-      ],
-      "focusPoints": [
-        { "id": "f1", "label": "Architektur", "centerX": 960, "centerY": 540, "zoomFactor": 1 },
-        { "id": "f2", "label": "Ausblick", "centerX": 3268, "centerY": 932, "zoomFactor": 1.2 }
-      ],
-      "path": ["f1", "f2"]
-    },
-    {
-      "id": "end",
-      "title": "Fazit",
-      "mode": "slides",
-      "instances": [{ "id": "i-outlook", "sceneId": "outlook" }]
-    }
-  ],
+  "background": { "token": "color.surface" },
+  "navigation": {
+    "mode": "board",
+    "placements": [
+      { "id": "b1", "sceneId": "architecture", "x": 0, "y": 0, "scale": 1 },
+      { "id": "b2", "sceneId": "outlook", "x": 2500, "y": 500, "scale": 0.8 }
+    ],
+    "focusPoints": [
+      { "id": "f1", "label": "Architektur", "centerX": 960, "centerY": 540, "zoomFactor": 1 },
+      { "id": "f2", "label": "Ausblick", "centerX": 3268, "centerY": 932, "zoomFactor": 1.2 }
+    ],
+    "path": ["f1", "f2"]
+  },
   "assets": []
 }
 ```
 
-Im vollständigen Modell fehlen hier beispielhaft u. a. alle Snapshot-Tokens, Layout- und Policydefinitionen. Ein diskriminierter `Section`-Typ verhindert unzulässige Kombinationen von `mode` und Feldern. Identifikatoren sind stabile, dokumentweit eindeutige IDs; Referenzen werden validiert. Koordinaten und Größen sind endliche Zahlen in definierten Grenzen, kein NaN/Infinity. Layer-Reihenfolge und zugängliche Lesereihenfolge sind separate Konzepte.
+Im vollständigen Modell fehlen hier beispielhaft u. a. alle Snapshot-Tokens, Layout- und Policydefinitionen. Ein diskriminierter `Navigation`-Typ verhindert unzulässige Kombinationen von `mode` und Feldern. Identifikatoren sind stabile, dokumentweit eindeutige IDs; Referenzen werden validiert. Koordinaten und Größen sind endliche Zahlen in definierten Grenzen, kein NaN/Infinity. Layer-Reihenfolge und zugängliche Lesereihenfolge sind separate Konzepte.
 
 ### 8.2 Rendering und Skalierung
 
@@ -552,7 +523,7 @@ Designpakete bestehen aus Daten, nicht aus ausführbaren Plugins. Enthalten sind
 1. **Metadaten:** Paket-ID, sichtbarer Name, Version, Schema, optional Urheber, Hinweise.
 2. **Design-Tokens:** semantische Farbrollen, Schriftfamilien, Textrollen, Schriftgrößen, Abstände und weitere zugelassene Werte.
 3. **Markenressourcen:** Logos, lokale Fonts, Hintergrundbilder; Asset-IDs und Herkunft.
-4. **Layoutvorlagen:** feste Elemente, Inhaltsplatzhalter, Schutzbereiche, Rollen, Standardpositionen. Vorlagen definieren Szenen und ggf. Board-/Abschnittschrome auf deklarativem Niveau.
+4. **Layoutvorlagen:** feste Elemente, Inhaltsplatzhalter, Schutzbereiche, Rollen, Standardpositionen. Vorlagen definieren Szenen und ggf. Board-/Navigationschrome auf deklarativem Niveau.
 5. **Policies:** strukturierte Regeln mit ID, Zielbereich, Priorität und Diagnose.
 6. **Kompatibilität:** Paket- und Schemaversion sowie optional spätere Migrationshinweise.
 
@@ -653,12 +624,12 @@ Policies sind keine zusätzliche Stylingebene. Sie beschränken die Zulässigkei
 
 Feste Layout-/Markenelemente werden deterministisch aus dem Snapshot als eigener Render-Layer aufgebaut (nicht als reguläre löschbare Inhaltselemente). Projektinstanzen speichern Layoutreferenz und bearbeitete Inhalte. Der Validator überprüft z. B. wirksame Präsenz von Pflichtmarken, erzwungene Tokens, überdeckte Schutzbereiche und unzulässige Überschreibungsdaten. Feste Elemente dürfen nicht durch normale Elemente verdeckt werden, soweit die Designpolicy das verbietet. Vorlagenupdates verändern bestehende Projekte nur über explizites Upgrade.
 
-Policies werden als `info | warning | error` diagnostiziert; Fehler blockieren Veröffentlichung/HTML-Export, Warnungen benötigen Bestätigung gemäß UI-Vorgabe. Formal beschädigte Datensätze blockieren Import. Semantische Designverstöße in sonst gültigen Dokumenten können dagegen importiert und im Editor korrigiert werden. Jede Diagnose hat Code, Pfad, Szenen-/Abschnitts-ID, Regel-ID und verständliche Meldung.
+Policies werden als `info | warning | error` diagnostiziert; Fehler blockieren Veröffentlichung/HTML-Export, Warnungen benötigen Bestätigung gemäß UI-Vorgabe. Formal beschädigte Datensätze blockieren Import. Semantische Designverstöße in sonst gültigen Dokumenten können dagegen importiert und im Editor korrigiert werden. Jede Diagnose hat Code, Pfad, Szenen-ID, Regel-ID und verständliche Meldung.
 
 #### Corporate Design über verschiedene Modi
 
 - **Folien:** feste Markenebene innerhalb der Szene; Titel- und Inhaltslayout.
-- **Scroll:** Markenebene pro Szene oder explizit definierter Abschnittskopf; keine duplizierten, ständig mitscrollenden Playerlogos, sofern das Paket nicht so konfiguriert ist.
+- **Scroll:** Markenebene pro Szene oder explizit definierter Kopfbereich; keine duplizierten, ständig mitscrollenden Playerlogos, sofern das Paket nicht so konfiguriert ist.
 - **Board:** Markenregeln pro Szene sowie optional ein unveränderliches Branding im Player-Rahmen. Logos in der Welt skalieren mit der Szene; Rahmenmarken bleiben viewportbezogen. Kamerapfad und Lesereihenfolge verändern das Design nicht.
 
 Die Pflicht ist pro Geltungsbereich zu prüfen; wird z. B. ein ständig sichtbares Logo gefordert, reicht ein weit entferntes Logo auf der Weltfläche nicht aus.
@@ -817,7 +788,7 @@ flowchart LR
 | Policy | Deklarative zulassungs-, warn- oder blockierungsbezogene Designregel |
 | Szene | Inhaltseinheit mit Elementen in logischer Geometrie |
 | Scrollytelling | Erzählung, die sich durch kontinuierliches Scrollen entfaltet |
-| Section / Abschnitt | Gruppe von Szenen mit spezifischem Navigationsmodus |
+| Navigation | Art, wie die Szenen durchlaufen werden (Folien, Scroll, Board); genau eine je Präsentation (ADR-012). Früher „Abschnitt“ |
 | Timeline | Zeitlich bzw. explizit geordnete Abfolge von Ereignissen |
 | Viewport | Sichtbarer Darstellungsbereich des Browsers |
 | Vertikaler Schnitt | Kleiner, end-to-end implementierter Produktfluss, der Architekturannahmen überprüft |

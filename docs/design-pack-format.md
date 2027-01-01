@@ -2,7 +2,7 @@
 
 Stand: 31.12.2026 · Status: **vorläufig**, im Prototyp validiert ([ADR-005](adr/ADR-005-designpakete-und-policies.md)). Ein Paket ist reines JSON ohne ausführbaren Code. Ein lauffähiges Beispiel (fiktive „Beispiel-Institution“, ohne reales Logo): [`examples/src/design-pack.ts`](../examples/src/design-pack.ts).
 
-Ein Projekt trägt eine vollständige Kopie des Pakets als `designSnapshot.pack`. Es gibt noch keine Paketdatei (`.hdesign`) und keinen Import-/Exportdialog (CD-01 offen).
+Ein Projekt trägt eine vollständige Kopie des Pakets als `designSnapshot.pack`. Zum Weitergeben und Nachladen gibt es die Paketdatei `.hdesign` (siehe unten, [ADR-013](adr/ADR-013-designpaket-archiv-und-bibliothek.md)).
 
 | Feld | Typ | Bedeutung |
 |---|---|---|
@@ -44,6 +44,39 @@ Alle Rechtecke sind `{x, y, width, height}` in logischen Szeneneinheiten (Standa
 
 `System-Defaults → Token/Textrolle des Snapshots → erlaubte Elementüberschreibung (colorToken)`. Ein Elementstil enthält nur `textRole` und optional `colorToken`; freie CSS-Werte gibt es nicht.
 
+## Paketdatei `.hdesign` (Import/Export)
+
+Eine `.hdesign`-Datei ist ein ZIP-Archiv (wie `.hpres`, gleiche Sicherheitsregeln):
+
+```
+manifest.json            { "format": "pps-design-pack", "formatVersion": 1, "pack": { …Paket wie oben… } }
+assets/<id>.png|jpg|webp|gif   je ein Eintrag pro Asset aus pack.assets
+```
+
+- Erlaubt sind nur diese Einträge. Jedes Asset muss vorhanden sein, Größe, Dateityp (Signatur) und `sha256` müssen zur Beschreibung passen; nicht referenzierte Einträge, Pfadtricks, doppelte Einträge und Überschreitungen der Größenlimits lehnen den Import ab. Das Paket wird vollständig validiert (strenge Tokenwerte, keine unbekannten Felder). Erst danach wird es übernommen.
+- **Import:** Im Dialog „Neue Präsentation“ oder im Panel „Präsentation“ über „Designpaket importieren …“. Importierte Pakete stehen für die Sitzung in der Bibliothek; ein Paket mit gleicher ID und Version ersetzt das vorhandene. Ein Projekt übernimmt ein Paket nur als Kopie (Snapshot) und wechselt nie still.
+- **Export:** „Ausgewähltes Paket exportieren“ (aus der Bibliothek) oder „Design des Projekts exportieren“ (Snapshot des geöffneten Projekts samt Medien).
+
+### Eigenes Paket für Firma oder Institution erstellen (deklarativ, CD-08)
+
+1. Ein mitgeliefertes Paket exportieren, das dem Ziel am nächsten kommt (z. B. „Kanzlei Lindgrün“ für feste Logozone und Fußzeilentext).
+2. Die Datei entpacken (`unzip paket.hdesign -d paket`), `manifest.json` anpassen: neue `id`, `name`, `version`; Farben/Schriften unter `tokens`; Vorlagen, Schutzzonen und Regeln unter `templates`/`policies`.
+3. Eigene Logos als PNG/JPEG/WebP/GIF nach `assets/<id>.<ext>` legen und in `pack.assets` beschreiben (`id`, `name`, `mime`, `size` in Bytes, `sha256` als Hex; `rightsNote` mit Herkunft/Rechten ausfüllen). `sha256` erzeugen z. B. mit `sha256sum logo.png`.
+4. Neu packen (`cd paket && zip -X -r ../meine-firma.hdesign manifest.json assets`) und importieren. Bei Fehlern nennt die Meldung Ursache und Fundstelle.
+
+Hinweise: Schriften werden nur **über den Namen** angesprochen (Systemschriften, z. B. `Georgia, Times New Roman, serif`); eingebettete Schriftdateien gibt es noch nicht, eine nicht installierte Firmenschrift fällt auf die folgenden Familien zurück. Logos und Schriften fremder Rechteinhaber nur mit entsprechender Erlaubnis verwenden; das Programm trifft keine Lizenzannahme (CD-10). Ein grafischer Paketeditor ist nicht Teil des MVP (CD-11).
+
+### Mitgelieferte Beispielpakete (alle fiktiv)
+
+| ID | Name | Besonderheiten |
+|---|---|---|
+| `institution-example` | Beispiel-Institution | Logo oben rechts, Pflichtlogo blockiert den Export |
+| `schule-am-park` | Schule Am Park | warme Fläche, Logo unten links, Kapiteltrenner; Verstöße nur Warnungen |
+| `kanzlei-lindgruen` | Kanzlei Lindgrün | Serifenschrift, Logo oben links, fester Fußzeilentext, alle Verstöße blockieren |
+| `studio-nacht` | Studio Nacht | dunkle Szenenfläche mit hellem Text |
+
+Der Kontrast zwischen Text- und Flächenfarben ist je Paket per Test gesichert (WCAG AA).
+
 ## Noch nicht Teil des Formats
 
-`allowedFonts`, `lockOverride`, Größen-/Abstandsregeln, Fonts als Assets, Rahmenmarken für Board, Upgrade-Migrationshinweise.
+`allowedFonts`, `lockOverride`, Größen-/Abstandsregeln, Fonts als Assets, Rahmenmarken für Board, Upgrade-Migrationshinweise und Vorschau (CD-07), dauerhafte Paketbibliothek (IndexedDB, ADR-006).

@@ -6,7 +6,7 @@
 Das Format muss framework-unabhängig, versioniert und gegen unvertrauenswürdige Eingaben abgesichert sein.
 
 ## Entscheidung
-- **Modell:** diskriminierte Unions (`Section` nach `mode`, `SceneElement` nach `type`), `schemaVersion: 1`, stabile IDs (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`), Koordinaten nur logisch. Lesereihenfolge (`readingOrder`) ist eine Permutation der Elemente und getrennt von `zIndex`.
+- **Modell:** diskriminierte Unions (`Navigation` nach `mode`, `SceneElement` nach `type`), `schemaVersion: 1`, stabile IDs (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`), Koordinaten nur logisch. Lesereihenfolge (`readingOrder`) ist eine Permutation der Elemente und getrennt von `zIndex`.
 - **Validierung:** handgeschriebene Laufzeitvalidierung im Paket `model` ohne Schema-Bibliothek (keine Abhängigkeit, volle Kontrolle). Sie lehnt **unbekannte Schlüssel** ab, prüft endliche Zahlen in Grenzen (`LIMITS`), Duplikat-IDs und alle Referenzen (Szenen, Layouts, Tokens, Assets, Pfad, Stationen). Ergebnis sind Diagnosen mit stabilem Code, JSON-Pfad, Szenen-/Regel-ID.
 - **Migration:** schrittweise Mechanismus (`MIGRATIONS`); aktuell nur Version 1. Neuere Versionen werden abgelehnt.
 - **Archiv `.hpres`:** ZIP mit `manifest.json` (`format: "pps-project"`, `formatVersion: 1`, `document`) und `assets/<id>.<ext>`. Bibliothek **fflate 0.8.4** (MIT, keine Abhängigkeiten). Beim Laden: Pfad-Allowlist, Duplikate, Eintragslimit, Größe je Eintrag und gesamt aus den Headern **vor** dem Entpacken, danach Signatur-, Größen- und SHA-256-Prüfung gegen die Descriptoren, keine überzähligen Assets.

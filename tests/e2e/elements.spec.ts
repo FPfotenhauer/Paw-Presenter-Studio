@@ -55,7 +55,13 @@ test.describe("Designpaket optional", () => {
   test("Das Designpaket bleibt als Auswahl verfügbar (Standard: Beispielpaket)", async ({ page }) => {
     await page.getByTestId("new").click();
     const options = await page.getByTestId("new-design").locator("option").allTextContents();
-    expect(options.map((o) => o.trim())).toEqual(["Beispiel-Institution, Version 1.0.0", "Ohne Designpaket (neutrale Grundgestaltung)"]);
+    expect(options.map((o) => o.trim())).toEqual([
+      "Beispiel-Institution, Version 1.0.0",
+      "Schule Am Park (Beispiel), Version 1.0.0",
+      "Kanzlei Lindgrün (Beispiel), Version 1.0.0",
+      "Studio Nacht (Beispiel, dunkel), Version 1.0.0",
+      "Ohne Designpaket (neutrale Grundgestaltung)",
+    ]);
   });
 });
 

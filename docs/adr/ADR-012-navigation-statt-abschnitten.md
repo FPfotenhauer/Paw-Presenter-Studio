@@ -25,4 +25,4 @@ Option 3. `PresentationDocument` hat statt `sections` genau ein Feld `navigation
 - Gemischte Abläufe (Folien → Scroll → Board → Folie) entfallen im MVP; N-03/N-04 sind auf K herabgestuft. Das ist eine bewusste Produktentscheidung und kann in einem späteren ADR zurückgenommen werden.
 - `createSampleProject(mode)` liefert je Modus ein passendes Beispiel.
 - Offen: Ein Layout-Wechsel einer bestehenden Szene (Vorlage austauschen) ist nicht umgesetzt, da er Elemente überschreiben könnte.
-- Ältere Dokumente (arc42, ADR-002/003/011, Implementierungsplan) sprechen noch von „Abschnitten“; sie sind sinngemäß als „Navigation der Präsentation“ zu lesen und werden bei der nächsten inhaltlichen Überarbeitung angeglichen.
+- arc42 (§4, §5.2, §6.2, §8.1, Glossar), ADR-002/003/011 und der Implementierungsplan sind auf „Navigation“ angeglichen.

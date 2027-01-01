@@ -18,6 +18,7 @@ const p = useProject();
 const fileInput = ref<HTMLInputElement | null>(null);
 const imageInput = ref<HTMLInputElement | null>(null);
 const newOpen = ref(false);
+const designInput = ref<HTMLInputElement | null>(null);
 const sideTab = ref<"scenes" | "tools">("scenes");
 const tabs = [
   { id: "scenes", label: "app.tab.scenes" },
@@ -45,6 +46,13 @@ async function onImage(event: Event): Promise<void> {
   input.value = "";
 }
 
+async function onDesignFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (file) await p.importDesignPack(file);
+  input.value = "";
+}
+
 async function onFile(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -67,11 +75,14 @@ async function onFile(event: Event): Promise<void> {
       @export="p.exportHtml(false)"
     />
     <input ref="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" tabindex="-1" :aria-label="t('app.imageInput')" data-testid="image-input" @change="onImage" />
+    <input ref="designInput" type="file" accept=".hdesign,application/zip" class="sr-only" tabindex="-1" :aria-label="t('app.designImportInput')" data-testid="design-import-input" @change="onDesignFile" />
     <input ref="fileInput" type="file" accept=".hpres,application/zip" class="sr-only" :aria-label="t('app.fileInput')" data-testid="open-input" @change="onFile" />
     <NewPresentationDialog
       :open="newOpen"
       :dirty="p.dirty.value"
-      :designs="p.designChoices"
+      :designs="p.designLibrary.value"
+      :last-imported="p.lastImportedDesign.value"
+      @import-design="designInput?.click()"
       @close="newOpen = false"
       @create="(input) => { if (p.createNew(input)) newOpen = false; }"
     />
@@ -158,9 +169,12 @@ async function onFile(event: Event): Promise<void> {
           <PresentationProperties
             :key="`pres${p.rejectedEdits.value}`"
             :document="p.document.value"
-            :designs="p.designChoices"
+            :designs="p.designLibrary.value"
             @command="p.dispatch"
             @change-design="p.changeDesign"
+            @import-design="designInput?.click()"
+            @export-design="p.exportLibraryDesign"
+            @export-project-design="p.exportProjectDesign"
           />
           <TimelineEditor v-if="p.document.value.navigation.mode === 'scroll'" :key="`t${p.rejectedEdits.value}`" :navigation="p.document.value.navigation" @command="p.dispatch" />
           <BoardProperties v-if="p.document.value.navigation.mode === 'board'" :key="`b${p.rejectedEdits.value}`" :navigation="p.document.value.navigation" :document="p.document.value" @command="p.dispatch" />

@@ -9,23 +9,23 @@ import { LIMITS, allAssetDescriptors, assetFileName, sha256Hex, sniffImageMime, 
 export const ARCHIVE_FORMAT = "pps-project";
 export const ARCHIVE_FORMAT_VERSION = 1;
 
-const MANIFEST = "manifest.json";
+export const MANIFEST = "manifest.json";
 const ASSET_ENTRY = /^assets\/([A-Za-z0-9][A-Za-z0-9._-]{0,63})\.(png|jpg|webp|gif)$/;
 const MAX_MANIFEST_BYTES = 20 * 1024 * 1024;
-const FIXED_MTIME = new Date(1980, 0, 1);
+export const FIXED_MTIME = new Date(1980, 0, 1);
 
 export interface LoadedProject {
   document: PresentationDocument;
   assets: AssetStore;
 }
 
-class ArchiveRejected extends Error {
+export class ArchiveRejected extends Error {
   constructor(readonly diagnostic: Diagnostic) {
     super(diagnostic.code);
   }
 }
 
-function reject(code: string, path: string, params?: Record<string, string | number>): ArchiveRejected {
+export function reject(code: string, path: string, params?: Record<string, string | number>): ArchiveRejected {
   const d: Diagnostic = { code, severity: "error", path };
   if (params) d.params = params;
   return new ArchiveRejected(d);
@@ -57,7 +57,8 @@ export async function saveProject(document: PresentationDocument, assets: AssetS
   return { ok: true, value: zipped, diagnostics: [] };
 }
 
-function unpackSafely(data: Uint8Array): Record<string, Uint8Array> {
+/** Gemeinsam mit dem Designpaket-Archiv genutzt (gleiche Limits und Eintrags-Allowlist). */
+export function unpackSafely(data: Uint8Array): Record<string, Uint8Array> {
   if (data.byteLength > LIMITS.maxArchiveBytes) throw reject("archive.tooLarge", "$", { max: LIMITS.maxArchiveBytes });
   const seen = new Set<string>();
   let total = 0;
@@ -68,6 +69,8 @@ function unpackSafely(data: Uint8Array): Record<string, Uint8Array> {
         if (seen.has(name)) throw reject("archive.duplicateEntry", name);
         seen.add(name);
         if (seen.size > LIMITS.maxArchiveEntries) throw reject("archive.tooManyEntries", name, { max: LIMITS.maxArchiveEntries });
+        // Leere Verzeichniseinträge (`zip -r` legt sie an) sind harmlos und werden ignoriert.
+        if (name === "assets/" && file.originalSize === 0) return false;
         const isManifest = name === MANIFEST;
         if (!isManifest && !ASSET_ENTRY.test(name)) throw reject("archive.unexpectedEntry", name);
         const limit = isManifest ? MAX_MANIFEST_BYTES : LIMITS.maxAssetBytes;

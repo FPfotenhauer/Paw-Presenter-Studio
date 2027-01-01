@@ -1,11 +1,11 @@
 import { computed, ref, shallowRef } from "vue";
 import { applyCommand, createPresentation, type Command, type StartLayout } from "@pps/editor-core";
 import { blockingDiagnostics, checkDesign, createNeutralDesignPack, warningDiagnostics } from "@pps/design";
-import { createExampleDesignPack, createExamplePackAssets, createSampleProject } from "@pps/examples";
+import { createExampleDesigns, createSampleProject } from "@pps/examples";
 import { buildExport } from "@pps/export-html";
 import { allAssetDescriptors, createId, describeImageAsset } from "@pps/model";
 import type { AssetStore, DesignPack, Diagnostic, Id, PresentationDocument, Rect } from "@pps/model";
-import { loadProject, saveProject } from "@pps/project-storage";
+import { loadDesignPack, loadProject, saveDesignPack, saveProject } from "@pps/project-storage";
 // Der Player wird vor dem Editor-Build/-Dev gebaut (`npm run build:player`) und als Text in den Export eingebettet.
 import playerBundle from "../../../../packages/player/dist/player.iife.js?raw";
 import { describeDiagnostic, t, type MessageKey } from "../i18n/de";
@@ -45,15 +45,21 @@ export interface DesignChoice {
   assets: () => Map<string, Uint8Array>;
   /** `true` für „Ohne Designpaket“. */
   none?: boolean;
+  /** `true`, wenn das Paket aus einer `.hdesign`-Datei geladen wurde (nur für diese Sitzung, ADR-013). */
+  imported?: boolean;
 }
 /**
- * Auswahl im Dialog „Neue Präsentation“: das fiktive Beispielpaket oder kein Paket.
- * Das Designpaket ist optional; ohne Paket greift das eingebaute neutrale Paket (Paketimport: CD-01 offen).
+ * Designpaket-Bibliothek: die mitgelieferten (fiktiven) Beispielpakete, nachgeladene Pakete aus `.hdesign`
+ * und am Ende „Ohne Designpaket“ (neutrales Paket). Die Bibliothek liegt nur im Arbeitsspeicher; ein Projekt
+ * trägt immer seine eigene Kopie als Snapshot (CD-07).
  */
-const designChoices: DesignChoice[] = [
-  { pack: createExampleDesignPack(), assets: createExamplePackAssets },
-  { pack: createNeutralDesignPack(), assets: () => new Map(), none: true },
-];
+const designLibrary = shallowRef<DesignChoice[]>([
+  ...createExampleDesigns().map((d) => ({ pack: d.pack, assets: d.assets })),
+  { pack: createNeutralDesignPack(), assets: () => new Map<string, Uint8Array>(), none: true },
+]);
+/** Index des zuletzt importierten Pakets (für Vorauswahl in Dialogen); UI-Zustand. */
+const lastImportedDesign = ref<number | undefined>(undefined);
+
 /** Ausgewähltes Element der aktuellen Szene (UI-Zustand, nicht Teil des Dokuments). */
 const selectedElementId = ref<Id | undefined>(undefined);
 
@@ -177,9 +183,65 @@ export function useProject() {
     dirty.value = false;
   }
 
+  /** Lädt ein Designpaket aus `.hdesign` in die Bibliothek; erst nach vollständiger Prüfung (CD-01, Q-05). */
+  async function importDesignPack(file: File): Promise<boolean> {
+    let loaded;
+    try {
+      loaded = await loadDesignPack(new Uint8Array(await file.arrayBuffer()));
+    } catch {
+      say("error", t("app.designImportFailed"));
+      return false;
+    }
+    if (!loaded.ok) {
+      sayDiagnostics("app.designImportFailed", loaded.diagnostics);
+      return false;
+    }
+    const { pack, assets: packAssets } = loaded.value;
+    const entry: DesignChoice = { pack, assets: () => new Map(packAssets), imported: true };
+    const list = [...designLibrary.value];
+    const same = list.findIndex((d) => d.pack.id === pack.id && d.pack.version === pack.version);
+    let index: number;
+    if (same >= 0) {
+      list[same] = entry;
+      index = same;
+    } else {
+      index = list.findIndex((d) => d.none);
+      if (index < 0) index = list.length;
+      list.splice(index, 0, entry);
+    }
+    designLibrary.value = list;
+    lastImportedDesign.value = index;
+    say("info", t(same >= 0 ? "app.designReplaced" : "app.designImported", { name: pack.name, version: pack.version }));
+    return true;
+  }
+
+  async function downloadDesign(pack: DesignPack, packAssets: Map<string, Uint8Array>): Promise<void> {
+    const saved = await saveDesignPack(pack, packAssets);
+    if (!saved.ok) return sayDiagnostics("app.designExportFailed", saved.diagnostics);
+    download(new Blob([saved.value.slice().buffer], { type: "application/zip" }), `${fileSlug(pack.id)}-${pack.version}.hdesign`);
+    say("info", t("app.designExported", { name: pack.name, version: pack.version }));
+  }
+
+  /** Exportiert ein Paket der Bibliothek als `.hdesign`. */
+  async function exportLibraryDesign(index: number): Promise<void> {
+    const choice = designLibrary.value[index];
+    if (choice) await downloadDesign(choice.pack, choice.assets());
+  }
+
+  /** Exportiert den Design-Snapshot des aktuellen Projekts samt Medien als `.hdesign` (z. B. zum Weitergeben). */
+  async function exportProjectDesign(): Promise<void> {
+    const pack = document.value.designSnapshot.pack;
+    const packAssets = new Map<string, Uint8Array>();
+    for (const a of pack.assets) {
+      const bytes = assets.value.get(a.id);
+      if (bytes) packAssets.set(a.id, bytes);
+    }
+    await downloadDesign(pack, packAssets);
+  }
+
   /** Wechselt das Designpaket des Projekts ausdrücklich (CD-07); Paket-Assets werden mit ausgetauscht. */
   function changeDesign(index: number): boolean {
-    const choice = designChoices[index];
+    const choice = designLibrary.value[index];
     if (!choice) return false;
     const oldAssets = assets.value;
     if (!dispatch({ type: "ChangeDesignPack", pack: choice.pack })) return false;
@@ -196,7 +258,7 @@ export function useProject() {
 
   /** Legt ein neues Projekt aus Titel, Designpaket und Startfolie an (P-01). Gibt `true` bei Erfolg zurück. */
   function createNew(input: { title: string; description: string; start: StartLayout; designIndex: number }): boolean {
-    const choice = designChoices[input.designIndex];
+    const choice = designLibrary.value[input.designIndex];
     if (!choice) return false;
     const result = createPresentation({ id: randomId(), title: input.title, description: input.description, start: input.start, pack: choice.pack });
     if (!result.ok) {
@@ -270,7 +332,11 @@ export function useProject() {
     exportOutcome,
     rejectedEdits,
     dirty,
-    designChoices,
+    designLibrary,
+    lastImportedDesign,
+    importDesignPack,
+    exportLibraryDesign,
+    exportProjectDesign,
     createNew,
     changeDesign,
     diagnostics,

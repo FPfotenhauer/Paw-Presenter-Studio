@@ -48,8 +48,8 @@ Aus den M-Anforderungen abgeleitet, nach Risiko geordnet:
 | E-06 | ganz (eingeschränkt) | Bildimport per Dateiauswahl mit Signaturprüfung (SVG/HTML abgelehnt), Alt-Text oder „dekorativ“, Einpassung; Drag-and-drop-Import und Einfügen aus der Zwischenablage fehlen |
 | E-07 | **offen** | Beschnitt/Maske fehlen; Einpassung (einpassen/ausfüllen) ist vorhanden |
 | E-08 | ganz | Koordinaten nur logisch; Skalierung ausschließlich per Rahmen |
-| N-01 | teilweise | Drei Modi im Modell und Player; Abschnitte lassen sich in der Oberfläche noch nicht anlegen |
-| N-02 | teilweise | Vor/Zurück, Positionsanzeige, kontrollierter Abschnittswechsel getestet; Vollbild implementiert, nicht automatisiert getestet |
+| N-01 | erledigt | Drei Modi im Modell und Player; Modus im Editor wählbar (Präsentations-Panel), Wechsel erhält alle Szenen (ADR-012) |
+| N-02 | teilweise | Vor/Zurück, Positionsanzeige, Hinweis am Anfang/Ende getestet; Vollbild implementiert, nicht automatisiert getestet |
 | N-03 | ganz | Folien → Scroll → Board → Schlussfolie in einer Datei |
 | N-04 | ganz | Scrollposition und Boardkamera werden je Sitzung wiederhergestellt |
 | N-05 | ganz | Diskrete Wechsel; reduzierte Bewegung ohne Kamerafahrt |
@@ -62,14 +62,14 @@ Aus den M-Anforderungen abgeleitet, nach Risiko geordnet:
 | B-05 | ganz | „Zum Pfad“ kehrt zum zuletzt erreichten Punkt zurück |
 | B-06 | teilweise | Tastatur komplett getestet; Touch: Tippen getestet, Pinch/Zwei-Finger-Pan nur implementiert |
 | B-07 | ganz | Zahlenfelder für Platzierung und Fokuspunkte (Undo/Redo erst mit P-04) |
-| CD-01 | teilweise | Deklaratives Format und Validierung; Paketdatei importieren/exportieren fehlt. Das Designpaket ist optional: „Ohne Designpaket“ nutzt das eingebaute neutrale Paket als Snapshot |
+| CD-01 | teilweise | Deklaratives Format und Validierung; Paketdatei `.hdesign` import-/exportierbar, Bibliothek nur je Sitzung, Upgrade-Vorschau fehlt ([ADR-013](adr/ADR-013-designpaket-archiv-und-bibliothek.md)). Das Designpaket ist optional: „Ohne Designpaket“ nutzt das eingebaute neutrale Paket als Snapshot |
 | CD-02 | ganz | Primärfarbwechsel wirkt auf alle nicht überschriebenen Elemente (Unit) |
-| CD-03 | teilweise | Vorlagen Titel und Inhalt mit Platzhaltern; Abschnittstrenner und Timeline-Vorlage fehlen |
+| CD-03 | teilweise | Vorlagen Titel und Inhalt mit Platzhaltern; Kapiteltrenner und Timeline-Vorlage fehlen |
 | CD-04 | ganz | Pflichtlogo als eigener, nicht löschbarer Layer; Schutzzone erzeugt Regelmeldung |
 | CD-05 | **offen** | Nur Token-Whitelist; keine Schrift-/Größen-Policies, keine Sperre lokaler Überschreibungen |
 | CD-06 | ganz | Info/Warnung/Fehler; Fehler blockiert Export; Warnung wird bestätigt (E2E) |
 | CD-07 | teilweise | Snapshot fixiert im Projekt; kontrolliertes Upgrade fehlt |
-| CD-08 | teilweise | Format in [design-pack-format.md](design-pack-format.md) dokumentiert; Verwaltung/Austausch fehlt |
+| CD-08 | teilweise | Format und Authoring-Anleitung in [design-pack-format.md](design-pack-format.md); vier Beispielpakete, Import/Export; kein grafischer Editor (CD-11) |
 | CD-09 | teilweise | Modus-Abdeckung je Vorlage wird geprüft; Boardrahmen-Marken fehlen |
 | CD-10 | teilweise | `rightsNote`/`exportAllowed` geprüft; Schriften nicht eingebettet, daher nicht behandelt |
 | X-01 | ganz | Vorschau = Export-Player über identische Datenfunktion; visuelle Regression siehe Q-09 |
@@ -93,14 +93,14 @@ Aus den M-Anforderungen abgeleitet, nach Risiko geordnet:
 1. **Autosave und Undo/Redo** (P-03, P-04, Q-04): IndexedDB-Adapter hinter `project-storage`, History auf den vorhandenen Commands, Quota-Fehler sichtbar. Entscheidet [ADR-006](adr/ADR-006-persistenz.md).
 2. **Elementbearbeitung** (E-02, E-03, E-07, E-06): Elemente einfügen, per Zeiger und Tastatur bewegen/skalieren, Bildimport mit Alt-Text. Bibliotheksentscheidung Drag/Resize nach Spike.
 3. **Boardeditor** (B-01, B-04): Szenen ziehen, Kamera aus aktueller Ansicht als Fokuspunkt speichern, Pfad umsortieren.
-4. **Designpaket-Lebenszyklus** (CD-01, CD-05, CD-07, CD-08, A-08): Paketdatei, Upgrade-Vorschau mit Konflikten, `allowedFonts`/Überschreibungssperren, Schrifteinbettung (CD-10).
+4. **Designpaket-Lebenszyklus** (CD-01, CD-05, CD-07, CD-08, A-08): dauerhafte Bibliothek, Upgrade-Vorschau mit Konflikten, `allowedFonts`/Überschreibungssperren, Schrifteinbettung (CD-10).
 5. **Abnahme-Härtung** (Q-02, Q-03, Q-08, Q-09): WebKit/mobile Geräte, Referenzprojekt und Messung, visuelle Regression, Kontrast/Screenreader.
-6. Abschnittseditor (N-01), weitere Szenenformate und Paketauswahl für P-01, Vollbild-Test (X-04).
+6. Weitere Szenenformate und Paketauswahl für P-01, Vollbild-Test (X-04).
 7. Werkzeugleiste ausbauen (Abstimmung mit dem Projektverantwortlichen offen).
 
 ## 5. Offene Entscheidungen für den Projektverantwortlichen
 
 - **Reveal.js:** entschieden – nicht einsetzen ([ADR-003](adr/ADR-003-renderer-und-navigation.md)).
-- **Zweistufiger Abschnittswechsel:** entschieden – bestätigt ([ADR-011](adr/ADR-011-eingaben-und-abschnittsgrenzen.md)).
+- **Abschnittswechsel:** entfallen – eine Navigation je Präsentation ([ADR-012](adr/ADR-012-navigation-statt-abschnitten.md), ersetzt Teile von ADR-011).
 - **Schriften im Export:** Das Beispielpaket nutzt nur `system-ui`. Schriftlizenzen für echte Corporate Designs (CD-10) werden später geklärt; bleibt offen.
 - **Referenzgerät und Messmethode** (arc42 §11.1 Nr. 1) sind weiter offen; erst für Q-03 nötig.

@@ -1,6 +1,6 @@
 export * from "./types";
 export { LIMITS } from "./limits";
-export { validateDocument, validatePlayerData, migrateDocument } from "./validate";
+export { validateDocument, validateDesignPack, validatePlayerData, migrateDocument } from "./validate";
 export { readDesignPack } from "./design-validate";
 export { Collector } from "./reader";
 export { sniffImageMime, extensionForMime } from "./asset-sniff";

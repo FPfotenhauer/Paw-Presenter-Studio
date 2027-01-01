@@ -1,6 +1,7 @@
 import type {
   AssetDescriptor,
   BoardPlacement,
+  DesignPack,
   Diagnostic,
   FocusPoint,
   PlayerData,
@@ -464,6 +465,14 @@ export function validateDocument(raw: unknown): Result<PresentationDocument> {
   checkReferences(doc, c);
   if (c.hasErrors) return { ok: false, diagnostics: c.items };
   return { ok: true, value: doc, diagnostics: c.items };
+}
+
+/** Validiert ein unvertrauenswürdiges Designpaket vollständig (Import aus `.hdesign`, CD-01). */
+export function validateDesignPack(raw: unknown): Result<DesignPack> {
+  const c = new Collector();
+  const pack = readDesignPack(raw, "$", c);
+  if (c.hasErrors || !pack) return { ok: false, diagnostics: c.items };
+  return { ok: true, value: pack, diagnostics: c.items };
 }
 
 /** Validiert Playerdaten (eingebettet im exportierten HTML) vor dem Start. */

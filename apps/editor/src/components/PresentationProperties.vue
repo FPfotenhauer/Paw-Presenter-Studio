@@ -4,8 +4,8 @@ import type { DesignPack, NavigationMode, PresentationDocument } from "@pps/mode
 import type { Command } from "@pps/editor-core";
 import { t } from "../i18n/de";
 
-const props = defineProps<{ document: PresentationDocument; designs: { pack: DesignPack }[] }>();
-const emit = defineEmits<{ command: [command: Command]; changeDesign: [index: number] }>();
+const props = defineProps<{ document: PresentationDocument; designs: { pack: DesignPack; none?: boolean; imported?: boolean }[] }>();
+const emit = defineEmits<{ command: [command: Command]; changeDesign: [index: number]; importDesign: []; exportDesign: [index: number]; exportProjectDesign: [] }>();
 
 const modes: NavigationMode[] = ["slides", "scroll", "board"];
 const presets = [
@@ -18,8 +18,11 @@ const pack = computed(() => props.document.designSnapshot.pack);
 const colorTokens = computed(() => Object.keys(pack.value.tokens).filter((k) => k.startsWith("color.")));
 const size = computed(() => props.document.size);
 const preset = computed(() => presets.find((p) => p.width === size.value.width && p.height === size.value.height)?.id ?? "custom");
-const currentDesign = computed(() => Math.max(0, props.designs.findIndex((d) => d.pack.id === pack.value.id)));
+/** -1: Das Paket des Projekts ist (noch) nicht in der Bibliothek, z. B. nach dem Öffnen einer Projektdatei. */
+const currentDesign = computed(() => props.designs.findIndex((d) => d.pack.id === pack.value.id && d.pack.version === pack.value.version));
 const pendingDesign = ref<number | undefined>(undefined);
+const designLabel = (d: { pack: DesignPack; none?: boolean; imported?: boolean }): string =>
+  `${d.pack.name}${d.none ? "" : ` ${d.pack.version}`}${d.imported ? ` (${t("app.designImportedTag")})` : ""}`;
 const chosenDesign = computed(() => pendingDesign.value ?? currentDesign.value);
 
 function val(event: Event): string {
@@ -79,12 +82,19 @@ function onPreset(event: Event): void {
     <label class="field">
       <span>{{ t("app.presentationDesign") }}</span>
       <select :value="chosenDesign" data-testid="presentation-design" @change="pendingDesign = Number(val($event))">
-        <option v-for="(d, i) in designs" :key="d.pack.id" :value="i">{{ d.pack.name }}</option>
+        <option v-if="currentDesign < 0" :value="-1">{{ t("app.designCurrentNotInLibrary", { name: pack.name, version: pack.version }) }}</option>
+        <option v-for="(d, i) in designs" :key="`${d.pack.id}@${d.pack.version}`" :value="i">{{ designLabel(d) }}</option>
       </select>
     </label>
     <p class="hint">{{ t("app.presentationDesignNote") }}</p>
-    <button type="button" class="btn small" :disabled="chosenDesign === currentDesign" data-testid="presentation-design-change" @click="emit('changeDesign', chosenDesign); pendingDesign = undefined">
-      {{ t("app.presentationDesignChange") }}
-    </button>
+    <div class="row">
+      <button type="button" class="btn small" :disabled="chosenDesign === currentDesign || chosenDesign < 0" data-testid="presentation-design-change" @click="emit('changeDesign', chosenDesign); pendingDesign = undefined">
+        {{ t("app.presentationDesignChange") }}
+      </button>
+      <button type="button" class="btn small" data-testid="design-import" @click="emit('importDesign')">{{ t("app.designImport") }}</button>
+      <button type="button" class="btn small" :disabled="chosenDesign < 0" data-testid="design-export-selected" @click="emit('exportDesign', chosenDesign)">{{ t("app.designExportSelected") }}</button>
+      <button type="button" class="btn small" data-testid="design-export-project" @click="emit('exportProjectDesign')">{{ t("app.designExportProject") }}</button>
+    </div>
+    <p class="hint">{{ t("app.designImportNote") }}</p>
   </section>
 </template>
