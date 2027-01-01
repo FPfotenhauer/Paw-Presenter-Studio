@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 /** Exportiert das Beispielprojekt über die Editoroberfläche und liefert den Pfad der heruntergeladenen Datei. */
 async function exportSample(page: Page, outPath: string): Promise<string> {
   await page.goto("/");
+  await page.getByTestId("load-sample").click();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export").click()]);
   mkdirSync(dirname(outPath), { recursive: true });
   await download.saveAs(outPath);

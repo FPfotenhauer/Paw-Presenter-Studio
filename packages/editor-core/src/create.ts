@@ -1,18 +1,21 @@
 import type { DesignPack, Diagnostic, PresentationDocument, Result, Scene } from "@pps/model";
 import { LIMITS, createId, validateDocument } from "@pps/model";
-import { instantiateTemplate } from "@pps/design";
+import { createNeutralDesignPack, instantiateTemplate } from "@pps/design";
 
-export type StartLayout = "title" | "content";
+export type StartLayout = "title" | "content" | "blank";
 
 export interface NewPresentationOptions {
   /** Dokument-ID; wird vom Aufrufer erzeugt, damit die Funktion deterministisch bleibt. */
   id: string;
   title: string;
   description?: string;
-  /** Erste Szene: Titelfolie oder Inhaltsfolie aus dem Designpaket. */
+  /** Erste Szene: Titel- oder Inhaltsfolie aus dem Designpaket oder eine leere Folie ohne Elemente. */
   start: StartLayout;
-  /** Das gewählte Designpaket wird als Snapshot ins Projekt kopiert (CD-07). */
-  pack: DesignPack;
+  /**
+   * Das gewählte Designpaket wird als Snapshot ins Projekt kopiert (CD-07).
+   * Ohne Angabe wird das eingebaute neutrale Paket „Ohne Designpaket“ verwendet.
+   */
+  pack?: DesignPack;
 }
 
 /** Standardformat der Szenen: 16:9 in logischen Einheiten (P-01, E-08). */
@@ -32,8 +35,9 @@ export function createPresentation(options: NewPresentationOptions): Result<Pres
   if (description.length > LIMITS.maxDescriptionLength) {
     problems.push({ code: "new.badDescription", severity: "error", path: "description", params: { max: LIMITS.maxDescriptionLength } });
   }
+  const pack = options.pack ?? createNeutralDesignPack();
   const templateId = options.start;
-  const instantiated = instantiateTemplate(options.pack, templateId);
+  const instantiated = options.start === "blank" ? { elements: [], readingOrder: [] } : instantiateTemplate(pack, templateId);
   if (!instantiated) {
     problems.push({ code: "cmd.unknownTemplate", severity: "error", path: "start", params: { id: templateId } });
   }
@@ -47,8 +51,8 @@ export function createPresentation(options: NewPresentationOptions): Result<Pres
   );
   const scene: Scene = {
     id: sceneId,
-    title: options.start === "title" ? "Titel" : "Erste Folie",
-    layoutRef: templateId,
+    title: options.start === "title" ? "Titel" : options.start === "blank" ? "Leere Folie" : "Erste Folie",
+    ...(options.start === "blank" ? {} : { layoutRef: templateId }),
     elements,
     readingOrder: instantiated.readingOrder,
   };
@@ -57,7 +61,7 @@ export function createPresentation(options: NewPresentationOptions): Result<Pres
     id: options.id,
     title,
     size: { ...DEFAULT_SCENE_SIZE },
-    designSnapshot: { pack: structuredClone(options.pack) },
+    designSnapshot: { pack: structuredClone(pack) },
     scenes: [scene],
     sections: [{ id: "section-1", title: "Einstieg", mode: "slides", instances: [{ id: "inst-1", sceneId }] }],
     assets: [],

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
 import BoardProperties from "./components/BoardProperties.vue";
 import DesignPanel from "./components/DesignPanel.vue";
 import PreviewPane from "./components/PreviewPane.vue";
@@ -9,12 +9,40 @@ import SectionList from "./components/SectionList.vue";
 import TimelineEditor from "./components/TimelineEditor.vue";
 import NewPresentationDialog from "./components/NewPresentationDialog.vue";
 import ToolBar from "./components/ToolBar.vue";
+import ToolsPanel from "./components/ToolsPanel.vue";
 import { describeDiagnostic, t } from "./i18n/de";
 import { useProject } from "./stores/project";
 
 const p = useProject();
 const fileInput = ref<HTMLInputElement | null>(null);
+const imageInput = ref<HTMLInputElement | null>(null);
 const newOpen = ref(false);
+const sideTab = ref<"scenes" | "tools">("scenes");
+const tabs = [
+  { id: "scenes", label: "app.tab.scenes" },
+  { id: "tools", label: "app.tab.tools" },
+] as const;
+
+/** Tab-Muster nach WAI-ARIA: Pfeiltasten wechseln zwischen den Reitern und aktivieren sie. */
+function onTabKey(event: KeyboardEvent): void {
+  const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+  if (!keys.includes(event.key)) return;
+  event.preventDefault();
+  sideTab.value = sideTab.value === "scenes" ? "tools" : "scenes";
+  void nextTick(() => document.getElementById(`tab-${sideTab.value}`)?.focus());
+}
+
+function onInsert(kind: "text" | "markdown" | "image"): void {
+  if (kind === "image") imageInput.value?.click();
+  else p.addElement(kind);
+}
+
+async function onImage(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (file) await p.addImageFile(file);
+  input.value = "";
+}
 
 async function onFile(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement;
@@ -28,7 +56,6 @@ async function onFile(event: Event): Promise<void> {
   <div class="app">
     <ToolBar
       :mode="p.mode.value"
-      :can-add-scene="Boolean(p.selectedSection.value)"
       :project-title="p.document.value.title"
       :dirty="p.dirty.value"
       @new="newOpen = true"
@@ -36,9 +63,9 @@ async function onFile(event: Event): Promise<void> {
       @save="p.saveArchive()"
       @sample="p.loadSample()"
       @mode="p.setMode"
-      @add-scene="p.selectedSection.value && p.dispatch({ type: 'AddScene', sectionId: p.selectedSection.value.id })"
       @export="p.exportHtml(false)"
     />
+    <input ref="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" tabindex="-1" :aria-label="t('app.imageInput')" data-testid="image-input" @change="onImage" />
     <input ref="fileInput" type="file" accept=".hpres,application/zip" class="sr-only" :aria-label="t('app.fileInput')" data-testid="open-input" @change="onFile" />
     <NewPresentationDialog
       :open="newOpen"
@@ -47,8 +74,6 @@ async function onFile(event: Event): Promise<void> {
       @close="newOpen = false"
       @create="(input) => { if (p.createNew(input)) newOpen = false; }"
     />
-
-    <p class="notice">{{ t("app.draftNotice") }}</p>
 
     <section v-if="p.exportOutcome.value" class="export-outcome" role="alert" data-testid="export-outcome">
       <template v-if="p.exportOutcome.value.blocking.length > 0">
@@ -69,7 +94,33 @@ async function onFile(event: Event): Promise<void> {
     </section>
 
     <main v-if="p.mode.value === 'edit'" class="workspace">
-      <aside class="left">
+      <aside class="left" :aria-label="t('app.sidebar')">
+        <div class="tabs" role="tablist" :aria-label="t('app.sidebar')" @keydown="onTabKey">
+          <button
+            v-for="tab in tabs"
+            :id="`tab-${tab.id}`"
+            :key="tab.id"
+            type="button"
+            role="tab"
+            class="tab"
+            :aria-selected="sideTab === tab.id"
+            :aria-controls="`panel-${tab.id}`"
+            :tabindex="sideTab === tab.id ? 0 : -1"
+            :data-testid="`tab-${tab.id}`"
+            @click="sideTab = tab.id"
+          >
+            {{ t(tab.label) }}
+          </button>
+        </div>
+        <div v-if="sideTab === 'tools'" id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" data-testid="panel-tools">
+          <ToolsPanel
+            :can-add-scene="Boolean(p.selectedSection.value)"
+            :can-insert="Boolean(p.selectedScene.value)"
+            @add-scene="p.selectedSection.value && p.dispatch({ type: 'AddScene', sectionId: p.selectedSection.value.id })"
+            @insert="onInsert"
+          />
+        </div>
+        <div v-else id="panel-scenes" role="tabpanel" aria-labelledby="tab-scenes" data-testid="panel-scenes">
         <SectionList
           :document="p.document.value"
           :selected-section-id="p.selection.value.sectionId"
@@ -77,13 +128,30 @@ async function onFile(event: Event): Promise<void> {
           @select="p.select"
           @add="(id) => p.dispatch({ type: 'AddScene', sectionId: id })"
         />
+        </div>
       </aside>
       <section class="center" aria-label="Szenenansicht">
-        <ScenePreview v-if="p.selectedScene.value" :document="p.document.value" :assets="p.assets.value" :scene="p.selectedScene.value" />
+        <ScenePreview
+          v-if="p.selectedScene.value"
+          :document="p.document.value"
+          :assets="p.assets.value"
+          :scene="p.selectedScene.value"
+          :selected-element-id="p.selectedElementId.value"
+          @select="p.selectElement"
+          @command="p.dispatch"
+        />
         <p v-else class="hint">{{ t("app.noSelection") }}</p>
       </section>
       <aside class="right">
-        <SceneProperties v-if="p.selectedScene.value" :key="`s${p.rejectedEdits.value}`" :scene="p.selectedScene.value" @command="p.dispatch" />
+        <SceneProperties
+          v-if="p.selectedScene.value"
+          :key="`s${p.rejectedEdits.value}`"
+          :scene="p.selectedScene.value"
+          :pack="p.document.value.designSnapshot.pack"
+          :selected-element-id="p.selectedElementId.value"
+          @command="p.dispatch"
+          @select="p.selectElement"
+        />
         <TimelineEditor v-if="p.selectedSection.value?.mode === 'scroll'" :key="`t${p.rejectedEdits.value}`" :section="p.selectedSection.value" @command="p.dispatch" />
         <BoardProperties v-if="p.selectedSection.value?.mode === 'board'" :key="`b${p.rejectedEdits.value}`" :section="p.selectedSection.value" :document="p.document.value" @command="p.dispatch" />
         <DesignPanel :document="p.document.value" :diagnostics="p.diagnostics.value" />

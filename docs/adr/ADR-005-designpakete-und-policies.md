@@ -20,3 +20,8 @@ Unit- und E2E-Tests: Primärfarbwechsel, Fallback, fehlendes Logo blockiert, Sch
 - Nicht umgesetzt: `allowedFonts`, `lockOverride`, Größenregeln (CD-05), Paketimport/-export, Upgrade-Vorschau (CD-07), Rahmenmarken im Board (CD-09), Schrifteinbettung (CD-10).
 - Regeln sind Schutz vor Versehen, keine Zugriffskontrolle; die Oberfläche weist darauf hin.
 - Das Beispielpaket ist fiktiv; Logo und Testbild wurden selbst erzeugt (`scripts/generate-assets.mjs`).
+
+## Nachtrag: Designpaket ist optional
+
+Projekte können ohne Corporate-Design-Paket angelegt werden. Statt `designSnapshot` optional zu machen (das würde Textrollen-Referenzen, Auflösung und Export aufweichen), kopiert „Ohne Designpaket“ das eingebaute **neutrale Paket** (`pps-neutral`, `createNeutralDesignPack()` in `@pps/design`) als Snapshot: Textrollen `title`/`heading`/`body`/`caption`, Vorlagen `title`/`content`, keine festen Markenelemente, Policies oder Assets. Das Dokumentmodell bleibt dadurch einheitlich und es gibt weiterhin keine stillen Design-Upgrades. Ein späteres Zuweisen eines echten Pakets zu einem bestehenden Projekt ist ein eigener Upgrade-Schritt (CD-07, offen). Anforderungs-IDs: CD-01, CD-07.
+

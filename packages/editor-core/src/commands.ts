@@ -1,5 +1,5 @@
-import type { Diagnostic, Id, PresentationDocument, Scene, Section } from "@pps/model";
-import { createId, validateDocument } from "@pps/model";
+import type { AssetDescriptor, Diagnostic, Id, PresentationDocument, Rect, Scene, SceneElement, Section } from "@pps/model";
+import { allAssetDescriptors, createId, validateDocument } from "@pps/model";
 import { instantiateTemplate } from "@pps/design";
 
 /** Typisierte Dokumentänderungen. Jede Änderung läuft durch dieselbe Validierung wie ein Import. */
@@ -7,6 +7,17 @@ export type Command =
   | { type: "AddScene"; sectionId: Id; templateId?: Id; title?: string }
   | { type: "SetSceneTitle"; sceneId: Id; title: string }
   | { type: "SetElementText"; sceneId: Id; elementId: Id; text: string }
+  | { type: "AddAsset"; asset: AssetDescriptor }
+  | {
+      type: "AddElement";
+      sceneId: Id;
+      element: { kind: "text" | "markdown" } | { kind: "image"; assetId: Id; alt: string };
+      rect?: Rect;
+    }
+  | { type: "SetElementRect"; sceneId: Id; elementId: Id; rect: Rect }
+  | { type: "SetElementTextRole"; sceneId: Id; elementId: Id; textRole: string }
+  | { type: "SetImageProps"; sceneId: Id; elementId: Id; patch: { alt?: string; decorative?: boolean; fit?: "contain" | "cover" } }
+  | { type: "RemoveElement"; sceneId: Id; elementId: Id }
   | { type: "UpdateTimelineStation"; sectionId: Id; stationId: Id; label?: string; date?: string }
   | { type: "MoveTimelineStation"; sectionId: Id; stationId: Id; delta: -1 | 1 }
   | { type: "RemoveTimelineStation"; sectionId: Id; stationId: Id }
@@ -20,7 +31,7 @@ export type Command =
     };
 
 export type CommandResult =
-  | { ok: true; document: PresentationDocument; createdSceneId?: Id }
+  | { ok: true; document: PresentationDocument; createdSceneId?: Id; createdElementId?: Id }
   | { ok: false; diagnostics: Diagnostic[] };
 
 function fail(code: string, path: string, params?: Record<string, string | number>): CommandResult {
@@ -69,6 +80,7 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
   const doc = structuredClone(source);
   const taken = allIds(doc);
   let createdSceneId: Id | undefined;
+  let createdElementId: Id | undefined;
 
   switch (command.type) {
     case "AddScene": {
@@ -120,6 +132,64 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
       if (el.type === "text") el.content = command.text;
       else if (el.type === "markdown") el.source = command.text;
       else return fail("cmd.notTextElement", "elementId", { id: el.id });
+      break;
+    }
+    case "AddAsset": {
+      if (allAssetDescriptors(doc).some((a) => a.id === command.asset.id)) {
+        return fail("cmd.duplicateAsset", "asset.id", { id: command.asset.id });
+      }
+      doc.assets.push({ ...command.asset });
+      break;
+    }
+    case "AddElement": {
+      const scene = doc.scenes.find((s) => s.id === command.sceneId);
+      if (!scene) return fail("cmd.unknownScene", "sceneId", { id: command.sceneId });
+      const n = scene.elements.length;
+      const zIndex = Math.max(-1, ...scene.elements.map((e) => e.zIndex)) + 1;
+      const id = createId(`el-${command.element.kind}`, taken);
+      const offset = (n % 8) * 40;
+      let element: SceneElement;
+      if (command.element.kind === "image") {
+        const assetId = command.element.assetId;
+        if (!allAssetDescriptors(doc).some((a) => a.id === assetId)) return fail("cmd.unknownAsset", "assetId", { id: assetId });
+        const rect = command.rect ?? { x: 160 + offset, y: 160 + offset, width: 800, height: 600 };
+        element = { id, type: "image", rect, zIndex, assetId, alt: command.element.alt, fit: "contain" };
+      } else if (command.element.kind === "text") {
+        const rect = command.rect ?? { x: 160 + offset, y: 160 + offset, width: 900, height: 160 };
+        element = { id, type: "text", rect, zIndex, content: "Neuer Text", style: { textRole: "body" } };
+      } else {
+        const rect = command.rect ?? { x: 160 + offset, y: 160 + offset, width: 900, height: 360 };
+        element = { id, type: "markdown", rect, zIndex, source: "Neuer Absatz mit **Hervorhebung**.", style: { textRole: "body" } };
+      }
+      scene.elements.push(element);
+      scene.readingOrder.push(id);
+      createdElementId = id;
+      break;
+    }
+    case "SetElementRect":
+    case "SetElementTextRole":
+    case "SetImageProps":
+    case "RemoveElement": {
+      const scene = doc.scenes.find((s) => s.id === command.sceneId);
+      const idx = scene ? scene.elements.findIndex((e) => e.id === command.elementId) : -1;
+      const el = scene?.elements[idx];
+      if (!scene || !el) return fail("cmd.unknownElement", "elementId", { id: command.elementId });
+      if (command.type === "RemoveElement") {
+        scene.elements.splice(idx, 1);
+        scene.readingOrder = scene.readingOrder.filter((r) => r !== el.id);
+      } else if (command.type === "SetElementRect") {
+        el.rect = { ...command.rect };
+      } else if (command.type === "SetElementTextRole") {
+        if (el.type === "image") return fail("cmd.notTextElement", "elementId", { id: el.id });
+        el.style = { ...el.style, textRole: command.textRole };
+      } else {
+        if (el.type !== "image") return fail("cmd.notImageElement", "elementId", { id: el.id });
+        const { alt, decorative, fit } = command.patch;
+        if (alt !== undefined) el.alt = alt;
+        if (fit !== undefined) el.fit = fit;
+        if (decorative === true) el.decorative = true;
+        else if (decorative === false) delete el.decorative;
+      }
       break;
     }
     case "UpdateTimelineStation":
@@ -195,7 +265,8 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
 
   const checked = validateDocument(doc);
   if (!checked.ok) return { ok: false, diagnostics: checked.diagnostics };
-  return createdSceneId === undefined
-    ? { ok: true, document: checked.value }
-    : { ok: true, document: checked.value, createdSceneId };
+  const out: CommandResult = { ok: true, document: checked.value };
+  if (createdSceneId !== undefined) out.createdSceneId = createdSceneId;
+  if (createdElementId !== undefined) out.createdElementId = createdElementId;
+  return out;
 }

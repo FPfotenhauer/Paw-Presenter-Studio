@@ -1,13 +1,23 @@
 <script setup lang="ts">
-import type { Scene } from "@pps/model";
+import { computed } from "vue";
+import type { DesignPack, Rect, Scene } from "@pps/model";
 import type { Command } from "@pps/editor-core";
 import { t } from "../i18n/de";
 
-defineProps<{ scene: Scene }>();
-const emit = defineEmits<{ command: [command: Command] }>();
+const props = defineProps<{ scene: Scene; pack: DesignPack; selectedElementId?: string | undefined }>();
+const emit = defineEmits<{ command: [command: Command]; select: [id: string | undefined] }>();
+
+const selected = computed(() => props.scene.elements.find((e) => e.id === props.selectedElementId));
 
 function text(event: Event): string {
   return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
+}
+
+function setRect(key: keyof Rect, event: Event): void {
+  const el = selected.value;
+  if (!el) return;
+  const value = Number((event.target as HTMLInputElement).value);
+  emit("command", { type: "SetElementRect", sceneId: props.scene.id, elementId: el.id, rect: { ...el.rect, [key]: value } });
 }
 </script>
 
@@ -23,7 +33,43 @@ function text(event: Event): string {
         @change="emit('command', { type: 'SetSceneTitle', sceneId: scene.id, title: text($event) })"
       />
     </label>
-    <div v-for="el in scene.elements" :key="el.id" class="element">
+    <section class="selected-element" :aria-label="t('app.selected')" data-testid="selected-element">
+      <h3>{{ t("app.selected") }}</h3>
+      <p v-if="!selected" class="hint" data-testid="selected-none">{{ t("app.selectedNone") }}</p>
+      <template v-else>
+        <div class="grid4">
+          <label class="field"><span>{{ t("app.elementX") }}</span><input type="number" step="10" :value="selected.rect.x" data-testid="sel-x" @change="setRect('x', $event)" /></label>
+          <label class="field"><span>{{ t("app.elementY") }}</span><input type="number" step="10" :value="selected.rect.y" data-testid="sel-y" @change="setRect('y', $event)" /></label>
+          <label class="field"><span>{{ t("app.elementWidth") }}</span><input type="number" step="10" min="20" :value="selected.rect.width" data-testid="sel-w" @change="setRect('width', $event)" /></label>
+          <label class="field"><span>{{ t("app.elementHeight") }}</span><input type="number" step="10" min="20" :value="selected.rect.height" data-testid="sel-h" @change="setRect('height', $event)" /></label>
+        </div>
+        <label v-if="selected.type !== 'image'" class="field">
+          <span>{{ t("app.elementRole") }}</span>
+          <select :value="selected.style.textRole" data-testid="sel-role" @change="emit('command', { type: 'SetElementTextRole', sceneId: scene.id, elementId: selected.id, textRole: text($event) })">
+            <option v-for="(_, role) in pack.textRoles" :key="role" :value="role">{{ role }}</option>
+          </select>
+        </label>
+        <template v-else>
+          <label class="field">
+            <span>{{ t("app.elementAlt") }}</span>
+            <input type="text" :value="selected.alt" :disabled="selected.decorative" data-testid="sel-alt" @change="emit('command', { type: 'SetImageProps', sceneId: scene.id, elementId: selected.id, patch: { alt: text($event) } })" />
+          </label>
+          <label class="check">
+            <input type="checkbox" :checked="selected.decorative === true" data-testid="sel-decorative" @change="emit('command', { type: 'SetImageProps', sceneId: scene.id, elementId: selected.id, patch: { decorative: ($event.target as HTMLInputElement).checked, alt: ($event.target as HTMLInputElement).checked ? '' : selected.alt || 'Bild' } })" />
+            {{ t("app.elementDecorative") }}
+          </label>
+          <label class="field">
+            <span>{{ t("app.elementFit") }}</span>
+            <select :value="selected.fit" data-testid="sel-fit" @change="emit('command', { type: 'SetImageProps', sceneId: scene.id, elementId: selected.id, patch: { fit: text($event) as 'contain' | 'cover' } })">
+              <option value="contain">{{ t("app.elementFitContain") }}</option>
+              <option value="cover">{{ t("app.elementFitCover") }}</option>
+            </select>
+          </label>
+        </template>
+        <button type="button" class="btn small" data-testid="sel-delete" @click="emit('command', { type: 'RemoveElement', sceneId: scene.id, elementId: selected.id })">{{ t("app.elementDelete") }}</button>
+      </template>
+    </section>
+    <div v-for="el in scene.elements" :key="el.id" class="element" :class="{ selected: el.id === selectedElementId }" @focusin="emit('select', el.id)">
       <template v-if="el.type === 'text'">
         <label class="field">
           <span>{{ t("app.elementText") }} ({{ el.style.textRole }})</span>

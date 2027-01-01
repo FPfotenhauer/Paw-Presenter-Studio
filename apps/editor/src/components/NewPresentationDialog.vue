@@ -69,7 +69,7 @@ function submit(): void {
         <span>{{ t("app.new.design") }}</span>
         <select v-model.number="designIndex" data-testid="new-design">
           <option v-for="(d, i) in designs" :key="d.pack.id" :value="i">
-            {{ t("app.new.designValue", { name: d.pack.name, version: d.pack.version }) }}
+            {{ d.none ? t("app.new.designNone") : t("app.new.designValue", { name: d.pack.name, version: d.pack.version }) }}
           </option>
         </select>
       </label>
@@ -77,6 +77,7 @@ function submit(): void {
         <legend>{{ t("app.new.start") }}</legend>
         <label><input v-model="start" type="radio" value="title" name="start" data-testid="new-start-title" /> {{ t("app.new.start.title") }}</label>
         <label><input v-model="start" type="radio" value="content" name="start" data-testid="new-start-content" /> {{ t("app.new.start.content") }}</label>
+        <label><input v-model="start" type="radio" value="blank" name="start" data-testid="new-start-blank" /> {{ t("app.new.start.blank") }}</label>
       </fieldset>
       <div class="row end">
         <button type="button" class="btn" data-testid="new-cancel" @click="emit('close')">{{ t("app.new.cancel") }}</button>

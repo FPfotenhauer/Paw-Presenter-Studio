@@ -3,14 +3,13 @@ import { nextTick, ref } from "vue";
 import type { EditorMode } from "../stores/project";
 import { t } from "../i18n/de";
 
-defineProps<{ mode: EditorMode; canAddScene: boolean; projectTitle: string; dirty: boolean }>();
+defineProps<{ mode: EditorMode; projectTitle: string; dirty: boolean }>();
 const emit = defineEmits<{
   new: [];
   open: [];
   save: [];
   sample: [];
   mode: [mode: EditorMode];
-  addScene: [];
   export: [];
 }>();
 
@@ -58,9 +57,6 @@ void nextTick(() => setActive(buttons()[0]));
     <div class="tool-group" role="group" :aria-label="t('app.group.view')">
       <button type="button" class="btn" :aria-pressed="mode === 'edit'" data-testid="mode-edit" @click="emit('mode', 'edit')">{{ t("app.edit") }}</button>
       <button type="button" class="btn" :aria-pressed="mode === 'preview'" data-testid="mode-preview" @click="emit('mode', 'preview')">{{ t("app.preview") }}</button>
-    </div>
-    <div class="tool-group" role="group" :aria-label="t('app.group.insert')">
-      <button type="button" class="btn" :disabled="!canAddScene || mode !== 'edit'" data-testid="toolbar-add-scene" @click="emit('addScene')">+ {{ t("app.addScene") }}</button>
     </div>
     <div class="tool-group" role="group" :aria-label="t('app.group.export')">
       <button type="button" class="btn primary" data-testid="export" @click="emit('export')">{{ t("app.export") }}</button>

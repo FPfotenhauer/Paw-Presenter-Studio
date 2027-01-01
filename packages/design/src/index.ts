@@ -9,3 +9,4 @@ export {
 } from "./resolve";
 export { instantiateTemplate, type InstantiatedTemplate } from "./template";
 export { checkDesign, blockingDiagnostics, warningDiagnostics } from "./policy";
+export { createNeutralDesignPack, NEUTRAL_PACK_ID } from "./neutral";

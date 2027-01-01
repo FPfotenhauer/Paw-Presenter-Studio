@@ -32,7 +32,7 @@ Der Editor soll für Anwender ohne Programmierkenntnisse nutzbar sein und zuglei
 
 **Vertikaler Schnitt (Phase 0–1) ist lauffähig, aber kein fertiges MVP.** Der Prototyp belegt die Architektur: ein Beispielprojekt mit Folien-, Scroll- (mit Timeline) und Boardabschnitt, ein gemeinsamer Renderer, ein fiktives Designpaket mit blockierender Regel, Projektarchiv-Roundtrip und ein eigenständiger HTML-Export, der unter `file://` ohne Netzwerk läuft.
 
-**Noch nicht vorhanden** (Auswahl, vollständig in [docs/implementierungsplan.md](docs/implementierungsplan.md)): Autosave und Undo/Redo, Drag-and-drop-Bearbeitung von Elementen, Bildimport per Oberfläche, Designpaket-Import/-Upgrade, visuelle Regressionstests, Leistungsmessung, WebKit-/Mobilgeräte-Tests. Die Oberfläche weist darauf hin, dass es noch **keinen automatischen Entwurf** gibt – bitte regelmäßig „Projekt speichern“ nutzen.
+**Noch nicht vorhanden** (Auswahl, vollständig in [docs/implementierungsplan.md](docs/implementierungsplan.md)): Autosave und Undo/Redo, Designpaket-Import/-Upgrade, visuelle Regressionstests, Leistungsmessung, WebKit-/Mobilgeräte-Tests. Es gibt noch **keinen automatischen Entwurf**: Bitte regelmäßig „Projekt speichern“ nutzen (die Oberfläche zeigt „ungespeichert“ an).
 
 ## Schnellstart
 
@@ -43,7 +43,7 @@ npm ci                    # Abhängigkeiten gemäß package-lock.json
 npm run dev               # baut zuerst den Player, startet den Editor auf http://localhost:5173
 ```
 
-Im Editor: **Neue Präsentation** legt ein Projekt an (Titel, Designpaket, Startfolie). **Vorschau** startet denselben Player wie der Export. **HTML exportieren** lädt die eigenständige Datei herunter (Doppelklick öffnet sie ohne Netz). **Projekt speichern/öffnen** nutzt das portable Archiv `.hpres`.
+Im Editor: **Neue Präsentation** legt ein Projekt an (Titel, Startfolie, Designpaket optional). Das Programm startet mit einer leeren Präsentation (das Beispielprojekt lädst du über „Beispiel“). In der Seitenleiste wechselst du per Reiter zwischen **Szenen** und **Werkzeugen**; mit den Werkzeugen fügst du Text, Markdown und Bilder ein und platzierst sie per Maus, Tastatur oder Zahlenfeldern. **Vorschau** startet denselben Player wie der Export. **HTML exportieren** lädt die eigenständige Datei herunter (Doppelklick öffnet sie ohne Netz). **Projekt speichern/öffnen** nutzt das portable Archiv `.hpres`.
 
 ### Prüfungen
 

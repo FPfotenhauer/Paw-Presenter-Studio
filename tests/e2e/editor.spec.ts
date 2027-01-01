@@ -7,6 +7,7 @@ import { writeFileSync } from "node:fs";
 test.describe("Editor", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await page.getByTestId("load-sample").click();
     await expect(page.getByRole("heading", { name: "Paw-Presenter-Studio" })).toBeVisible();
   });
 

@@ -1,9 +1,10 @@
 import { computed, ref, shallowRef } from "vue";
 import { applyCommand, createPresentation, type Command, type StartLayout } from "@pps/editor-core";
-import { blockingDiagnostics, checkDesign, warningDiagnostics } from "@pps/design";
+import { blockingDiagnostics, checkDesign, createNeutralDesignPack, warningDiagnostics } from "@pps/design";
 import { createExampleDesignPack, createExamplePackAssets, createSampleProject } from "@pps/examples";
 import { buildExport } from "@pps/export-html";
-import type { AssetStore, DesignPack, Diagnostic, Id, PresentationDocument } from "@pps/model";
+import { allAssetDescriptors, createId, describeImageAsset } from "@pps/model";
+import type { AssetStore, DesignPack, Diagnostic, Id, PresentationDocument, Rect } from "@pps/model";
 import { loadProject, saveProject } from "@pps/project-storage";
 // Der Player wird vor dem Editor-Build/-Dev gebaut (`npm run build:player`) und als Text in den Export eingebettet.
 import playerBundle from "../../../../packages/player/dist/player.iife.js?raw";
@@ -25,13 +26,14 @@ export interface ExportOutcome {
  * UI-Adapter für das Dokument. Dokumentzustand (hier) und UI-Zustand (Auswahl, Modus, Meldungen)
  * werden getrennt gehalten; Änderungen am Dokument laufen ausschließlich über typisierte Commands.
  */
-const initial = createSampleProject();
-const document = shallowRef<PresentationDocument>(initial.document);
-const assets = shallowRef<AssetStore>(initial.assets);
+const initial = createPresentation({ id: "p-start", title: t("app.untitled"), start: "blank" });
+if (!initial.ok) throw new Error("Die leere Startpräsentation ist ungültig.");
+const document = shallowRef<PresentationDocument>(initial.value);
+const assets = shallowRef<AssetStore>(new Map());
 const mode = ref<EditorMode>("edit");
 const selection = ref<{ sectionId: Id; sceneId: Id | undefined }>({
-  sectionId: initial.document.sections[0]?.id ?? "",
-  sceneId: initial.document.scenes[0]?.id,
+  sectionId: initial.value.sections[0]?.id ?? "",
+  sceneId: initial.value.scenes[0]?.id,
 });
 const messages = ref<Message[]>([]);
 const exportOutcome = ref<ExportOutcome | undefined>(undefined);
@@ -43,9 +45,41 @@ const dirty = ref(false);
 export interface DesignChoice {
   pack: DesignPack;
   assets: () => Map<string, Uint8Array>;
+  /** `true` für „Ohne Designpaket“. */
+  none?: boolean;
 }
-/** Verfügbare Designpakete; bisher nur das fiktive Beispielpaket (Paketimport: CD-01 offen). */
-const designChoices: DesignChoice[] = [{ pack: createExampleDesignPack(), assets: createExamplePackAssets }];
+/**
+ * Auswahl im Dialog „Neue Präsentation“: das fiktive Beispielpaket oder kein Paket.
+ * Das Designpaket ist optional; ohne Paket greift das eingebaute neutrale Paket (Paketimport: CD-01 offen).
+ */
+const designChoices: DesignChoice[] = [
+  { pack: createExampleDesignPack(), assets: createExamplePackAssets },
+  { pack: createNeutralDesignPack(), assets: () => new Map(), none: true },
+];
+/** Ausgewähltes Element der aktuellen Szene (UI-Zustand, nicht Teil des Dokuments). */
+const selectedElementId = ref<Id | undefined>(undefined);
+
+/** Zielgröße (logische Einheiten), in die neu platzierte Bilder passen. */
+const IMAGE_BOX = { width: 1200, height: 720 } as const;
+
+async function imageDimensions(bytes: Uint8Array, mime: string): Promise<{ width: number; height: number } | undefined> {
+  try {
+    const bitmap = await createImageBitmap(new Blob([bytes.slice().buffer], { type: mime }));
+    const dims = { width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return dims.width > 0 && dims.height > 0 ? dims : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function imageRect(docSize: { width: number; height: number }, dims: { width: number; height: number } | undefined): Rect {
+  const d = dims ?? { width: 4, height: 3 };
+  const k = Math.min(IMAGE_BOX.width / d.width, IMAGE_BOX.height / d.height);
+  const width = Math.max(40, Math.round(d.width * k));
+  const height = Math.max(40, Math.round(d.height * k));
+  return { x: Math.round((docSize.width - width) / 2), y: Math.round((docSize.height - height) / 2), width, height };
+}
 
 function randomId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
@@ -85,7 +119,12 @@ export function useProject() {
   const selectedScene = computed(() => document.value.scenes.find((s) => s.id === selection.value.sceneId));
 
   function select(sectionId: Id, sceneId: Id | undefined): void {
+    if (sceneId !== selection.value.sceneId) selectedElementId.value = undefined;
     selection.value = { sectionId, sceneId };
+  }
+
+  function selectElement(id: Id | undefined): void {
+    selectedElementId.value = id;
   }
 
   function dispatch(command: Command): boolean {
@@ -98,8 +137,38 @@ export function useProject() {
     document.value = result.document;
     dirty.value = true;
     if (result.createdSceneId) select(selection.value.sectionId, result.createdSceneId);
+    if (result.createdElementId) selectedElementId.value = result.createdElementId;
+    if (selectedElementId.value && !document.value.scenes.some((sc) => sc.elements.some((e) => e.id === selectedElementId.value))) {
+      selectedElementId.value = undefined;
+    }
     exportOutcome.value = undefined;
     return true;
+  }
+
+  /** Fügt ein Text- oder Markdownelement in die gewählte Szene ein (E-01, E-02). */
+  function addElement(kind: "text" | "markdown"): boolean {
+    const scene = selectedScene.value;
+    if (!scene) return false;
+    return dispatch({ type: "AddElement", sceneId: scene.id, element: { kind } });
+  }
+
+  /** Importiert eine Bilddatei (nur Raster, Signaturprüfung) und platziert sie in der gewählten Szene (E-06). */
+  async function addImageFile(file: File): Promise<boolean> {
+    const scene = selectedScene.value;
+    if (!scene) return false;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const taken = new Set(allAssetDescriptors(document.value).map((a) => a.id));
+    const described = await describeImageAsset(createId("asset", taken), file.name, bytes);
+    if (!described.ok) {
+      sayDiagnostics("app.imageRejected", described.diagnostics);
+      return false;
+    }
+    const asset = described.value;
+    if (!dispatch({ type: "AddAsset", asset })) return false;
+    assets.value = new Map(assets.value).set(asset.id, bytes);
+    const alt = asset.name.replace(/\.[^.]+$/, "");
+    const rect = imageRect(document.value.size, await imageDimensions(bytes, asset.mime));
+    return dispatch({ type: "AddElement", sceneId: scene.id, element: { kind: "image", assetId: asset.id, alt }, rect });
   }
 
   function loadSample(): void {
@@ -180,6 +249,10 @@ export function useProject() {
     selection,
     selectedSection,
     selectedScene,
+    selectedElementId,
+    selectElement,
+    addElement,
+    addImageFile,
     messages,
     exportOutcome,
     rejectedEdits,

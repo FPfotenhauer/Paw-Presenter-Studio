@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 test.describe("Neue Präsentation und Werkzeugleiste", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await page.getByTestId("load-sample").click();
   });
 
   test("Dialog erzeugt ein neues Projekt mit Titelfolie, Design-Snapshot und gültigem Zustand (P-01)", async ({ page }) => {
@@ -36,7 +37,9 @@ test.describe("Neue Präsentation und Werkzeugleiste", () => {
     await page.getByTestId("new-name").fill("Frisch");
     await page.getByTestId("new-start-content").check();
     await page.getByTestId("new-create").click();
+    await page.getByTestId("tab-tools").click();
     await page.getByTestId("toolbar-add-scene").click();
+    await page.getByTestId("tab-scenes").click();
     await expect(page.locator("[data-section-id='section-1'] li")).toHaveCount(2);
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export").click()]);
     const file = testInfo.outputPath("frisch.html");
@@ -81,11 +84,47 @@ test.describe("Neue Präsentation und Werkzeugleiste", () => {
     expect(inToolbar).toBe(false);
   });
 
-  test("„Szene hinzufügen“ der Leiste wirkt im gewählten Abschnitt und ist in der Vorschau deaktiviert", async ({ page }) => {
+  test("„Szene hinzufügen“ im Reiter Werkzeuge wirkt im gewählten Abschnitt; in der Vorschau gibt es die Seitenleiste nicht", async ({ page }) => {
     await page.locator("[data-section-id='story'] .link").click();
+    await page.getByTestId("tab-tools").click();
     await page.getByTestId("toolbar-add-scene").click();
+    await page.getByTestId("tab-scenes").click();
     await expect(page.locator("[data-section-id='story'] li")).toHaveCount(5);
     await page.getByTestId("mode-preview").click();
-    await expect(page.getByTestId("toolbar-add-scene")).toBeDisabled();
+    await expect(page.getByTestId("tab-tools")).toHaveCount(0);
+  });
+
+  test("Reiter Szenen/Werkzeuge: Klick und Pfeiltasten wechseln den Inhalt (WAI-ARIA-Tabs)", async ({ page }) => {
+    const scenes = page.getByTestId("tab-scenes");
+    const tools = page.getByTestId("tab-tools");
+    await expect(page.getByRole("tablist")).toBeVisible();
+    await expect(scenes).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("panel-scenes")).toBeVisible();
+    await expect(page.getByTestId("panel-tools")).toHaveCount(0);
+    await tools.click();
+    await expect(tools).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("insert-text")).toBeVisible();
+    await expect(page.locator("[data-section-id]")).toHaveCount(0);
+    await page.keyboard.press("ArrowLeft");
+    await expect(scenes).toBeFocused();
+    await expect(scenes).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("[data-section-id]").first()).toBeVisible();
+  });
+});
+
+test.describe("Start", () => {
+  test("Das Programm startet mit einer leeren Präsentation; das Beispiel ist nur auf Wunsch geladen", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("project-name")).toContainText("Unbenannte Präsentation");
+    await expect(page.getByTestId("project-name")).not.toContainText("ungespeichert");
+    await expect(page.locator("[data-section-id]")).toHaveCount(1);
+    await expect(page.locator("[data-section-id] li")).toHaveCount(1);
+    await expect(page.locator(".edit-box")).toHaveCount(0);
+    await expect(page.getByTestId("design-pack")).toHaveText("Ohne Designpaket");
+    // sofort benutzbar
+    await page.getByTestId("tab-tools").click();
+    await page.getByTestId("insert-text").click();
+    await expect(page.locator(".edit-box")).toHaveCount(1);
+    await expect(page.getByTestId("project-name")).toContainText("ungespeichert");
   });
 });

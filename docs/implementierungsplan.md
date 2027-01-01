@@ -41,12 +41,12 @@ Aus den M-Anforderungen abgeleitet, nach Risiko geordnet:
 | P-04 | **offen** | Commands sind unveränderlich und vorbereitet; keine History |
 | P-05 | ganz | Import validiert vollständig vor Übernahme; Fehler lassen das Projekt unverändert (Unit + E2E) |
 | E-01 | teilweise | Hinzufügen, Titel ändern, Timeline sortieren; Duplizieren/Löschen/freies Sortieren fehlen |
-| E-02 | teilweise | Text, Markdown, Bild im Modell und Renderer; Einfügen neuer Elemente über die Oberfläche fehlt; Formen fehlen |
-| E-03 | **offen** | Kein Drag/Resize/Ausrichten von Elementen |
+| E-02 | teilweise | Text, Markdown und Bild lassen sich über die Werkzeugleiste einfügen (Commands `AddElement`, `RemoveElement`); Formen fehlen |
+| E-03 | teilweise | Elemente per Maus/Touch ziehen und skalieren, per Tastatur (Pfeile, Umschalt+Pfeile) und Zahlenfeldern positionieren; Ausrichten, Raster, Mehrfachauswahl, Ebenenreihenfolge fehlen |
 | E-04 | teilweise | Rollen/Tokens wirken identisch in Editor und Export; keine Formatierungsoberfläche |
 | E-05 | ganz (Teilsatz) | Markdown-Teilsatz ohne HTML, ohne Tabellen/Bilder; [ADR-007](adr/ADR-007-markdown.md) |
-| E-06 | teilweise | Signaturprüfung lehnt SVG/HTML ab (Unit); Bildimport-Oberfläche und Alt-Text-Eingabe fehlen |
-| E-07 | **offen** | Hängt an E-03 |
+| E-06 | ganz (eingeschränkt) | Bildimport per Dateiauswahl mit Signaturprüfung (SVG/HTML abgelehnt), Alt-Text oder „dekorativ“, Einpassung; Drag-and-drop-Import und Einfügen aus der Zwischenablage fehlen |
+| E-07 | **offen** | Beschnitt/Maske fehlen; Einpassung (einpassen/ausfüllen) ist vorhanden |
 | E-08 | ganz | Koordinaten nur logisch; Skalierung ausschließlich per Rahmen |
 | N-01 | teilweise | Drei Modi im Modell und Player; Abschnitte lassen sich in der Oberfläche noch nicht anlegen |
 | N-02 | teilweise | Vor/Zurück, Positionsanzeige, kontrollierter Abschnittswechsel getestet; Vollbild implementiert, nicht automatisiert getestet |
@@ -62,7 +62,7 @@ Aus den M-Anforderungen abgeleitet, nach Risiko geordnet:
 | B-05 | ganz | „Zum Pfad“ kehrt zum zuletzt erreichten Punkt zurück |
 | B-06 | teilweise | Tastatur komplett getestet; Touch: Tippen getestet, Pinch/Zwei-Finger-Pan nur implementiert |
 | B-07 | ganz | Zahlenfelder für Platzierung und Fokuspunkte (Undo/Redo erst mit P-04) |
-| CD-01 | teilweise | Deklaratives Format und Validierung; Paketdatei importieren/exportieren fehlt |
+| CD-01 | teilweise | Deklaratives Format und Validierung; Paketdatei importieren/exportieren fehlt. Das Designpaket ist optional: „Ohne Designpaket“ nutzt das eingebaute neutrale Paket als Snapshot |
 | CD-02 | ganz | Primärfarbwechsel wirkt auf alle nicht überschriebenen Elemente (Unit) |
 | CD-03 | teilweise | Vorlagen Titel und Inhalt mit Platzhaltern; Abschnittstrenner und Timeline-Vorlage fehlen |
 | CD-04 | ganz | Pflichtlogo als eigener, nicht löschbarer Layer; Schutzzone erzeugt Regelmeldung |
