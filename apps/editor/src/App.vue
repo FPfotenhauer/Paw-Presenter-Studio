@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import BoardProperties from "./components/BoardProperties.vue";
 import DesignPanel from "./components/DesignPanel.vue";
 import PreviewPane from "./components/PreviewPane.vue";
@@ -33,6 +33,19 @@ function onTabKey(event: KeyboardEvent): void {
   sideTab.value = sideTab.value === "scenes" ? "tools" : "scenes";
   void nextTick(() => document.getElementById(`tab-${sideTab.value}`)?.focus());
 }
+
+const selectedElements = computed(() => {
+  const ids = p.selectedElementIds.value;
+  return p.selectedScene.value?.elements.filter((e) => ids.includes(e.id)) ?? [];
+});
+/** Gruppieren, wenn die Auswahl nicht schon genau eine Gruppe ist; Auflösen, wenn ein Mitglied gruppiert ist. */
+const canGroup = computed(() => {
+  const els = selectedElements.value;
+  if (els.length < 2) return false;
+  const first = els[0]?.groupId;
+  return !(first !== undefined && els.every((e) => e.groupId === first));
+});
+const canUngroup = computed(() => selectedElements.value.some((e) => e.groupId !== undefined));
 
 function onInsert(kind: "text" | "markdown" | "image"): void {
   if (kind === "image") imageInput.value?.click();
@@ -128,11 +141,15 @@ async function onFile(event: Event): Promise<void> {
           <ToolsPanel
             :can-insert="Boolean(p.selectedScene.value)"
             :selection-count="p.selectedScene.value ? p.selectedElementIds.value.length : 0"
+            :can-group="canGroup"
+            :can-ungroup="canUngroup"
             @insert="onInsert"
             @insert-shape="p.addShape"
             @order="p.reorderElements"
             @align="p.alignElements"
             @distribute="p.distributeElements"
+            @group="p.groupElements"
+            @ungroup="p.ungroupElements"
             @duplicate="p.duplicateElements"
             @delete="p.deleteElements"
           />

@@ -198,6 +198,8 @@ export function useProject() {
     onSelection((sceneId, elementIds) => ({ type: "AlignElements", sceneId, elementIds, align, relativeTo }));
   const distributeElements = (axis: "horizontal" | "vertical"): boolean => onSelection((sceneId, elementIds) => ({ type: "DistributeElements", sceneId, elementIds, axis }), 3);
   const duplicateElements = (): boolean => onSelection((sceneId, elementIds) => ({ type: "DuplicateElements", sceneId, elementIds }));
+  const groupElements = (): boolean => onSelection((sceneId, elementIds) => ({ type: "GroupElements", sceneId, elementIds }), 2);
+  const ungroupElements = (): boolean => onSelection((sceneId, elementIds) => ({ type: "UngroupElements", sceneId, elementIds }));
   const deleteElements = (): boolean => onSelection((sceneId, elementIds) => ({ type: "RemoveElements", sceneId, elementIds }));
 
   /** Fügt eine Grundform in die gewählte Szene ein. */
@@ -386,6 +388,8 @@ export function useProject() {
     distributeElements,
     duplicateElements,
     deleteElements,
+    groupElements,
+    ungroupElements,
     addImageFile,
     messages,
     exportOutcome,

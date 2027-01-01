@@ -137,3 +137,6 @@ body{background:var(--bg);color:var(--text)}
 .edit-marquee{position:absolute;z-index:100000;pointer-events:none;border:1.5px dashed var(--accent);background:rgba(var(--accent-rgb),.15)}
 .align-options{align-items:end;margin-top:.4rem}
 .align-options .field.inline{margin:0;flex:1 1 7rem}
+.edit-group{position:absolute;z-index:0;pointer-events:none;border:calc(2px / var(--s)) dotted var(--muted);border-radius:calc(4px / var(--s))}
+.edit-group.selected{border-color:var(--accent);border-style:dashed}
+.group-tools{margin-top:.4rem}

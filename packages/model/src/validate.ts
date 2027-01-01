@@ -44,7 +44,7 @@ function readTextStyle(v: unknown, path: string, c: Collector) {
   return colorToken === undefined ? { textRole } : { textRole, colorToken };
 }
 
-function readElement(
+function readElementCore(
   v: unknown,
   path: string,
   c: Collector,
@@ -56,7 +56,7 @@ function readElement(
   }
   const type = v["type"];
   if (type === "text") {
-    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "content", "style"]);
+    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "content", "style", "groupId"]);
     if (!o) return undefined;
     const id = readId(o, "id", path, c);
     const rect = readRect(o["rect"], `${path}.rect`, c);
@@ -72,7 +72,7 @@ function readElement(
     return { id, type: "text", rect, zIndex, content, style };
   }
   if (type === "markdown") {
-    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "source", "style"]);
+    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "source", "style", "groupId"]);
     if (!o) return undefined;
     const id = readId(o, "id", path, c);
     const rect = readRect(o["rect"], `${path}.rect`, c);
@@ -97,6 +97,7 @@ function readElement(
       "alt",
       "decorative",
       "fit",
+      "groupId",
     ]);
     if (!o) return undefined;
     const id = readId(o, "id", path, c);
@@ -119,7 +120,7 @@ function readElement(
       : { id, type: "image", rect, zIndex, assetId, alt, fit };
   }
   if (type === "shape") {
-    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "shape", "fillToken", "strokeToken", "strokeWidth", "alt"]);
+    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "shape", "fillToken", "strokeToken", "strokeWidth", "alt", "groupId"]);
     if (!o) return undefined;
     const id = readId(o, "id", path, c);
     const rect = readRect(o["rect"], `${path}.rect`, c);
@@ -139,6 +140,16 @@ function readElement(
   }
   c.add("model.badEnum", `${path}.type`, { allowed: "text, markdown, image, shape" });
   return undefined;
+}
+
+/** Elemente können einer Gruppe angehören (`groupId`); Gruppen sind flach und haben keine eigene Geometrie. */
+function readElement(v: unknown, path: string, c: Collector, ids: Map<string, string>): SceneElement | undefined {
+  const el = readElementCore(v, path, c, ids);
+  if (el && isRecord(v)) {
+    const groupId = readOptionalId(v, "groupId", path, c);
+    if (groupId !== undefined) el.groupId = groupId;
+  }
+  return el;
 }
 
 function readScene(v: unknown, path: string, c: Collector): Scene | undefined {

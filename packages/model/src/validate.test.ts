@@ -135,4 +135,12 @@ describe("sniffImageMime", () => {
     expect(validateDocument(mk({ strokeWidth: 500 })).ok).toBe(false);
     expect(validateDocument(mk({ onclick: "x()" })).ok).toBe(false);
   });
+
+  it("akzeptiert groupId an Elementen, lehnt ungültige IDs ab", () => {
+    const doc = sample() as { scenes: { elements: Record<string, unknown>[] }[] };
+    doc.scenes[0]!.elements[0]!["groupId"] = "grp-1";
+    expect(validateDocument(doc).ok).toBe(true);
+    doc.scenes[0]!.elements[0]!["groupId"] = "böse id!";
+    expect(validateDocument(doc).ok).toBe(false);
+  });
 });

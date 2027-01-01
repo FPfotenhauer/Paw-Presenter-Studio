@@ -5,13 +5,15 @@ import { SHAPE_KINDS } from "@pps/model";
 import { computed, ref } from "vue";
 import { t, type MessageKey } from "../i18n/de";
 
-const props = defineProps<{ canInsert: boolean; selectionCount: number }>();
+const props = defineProps<{ canInsert: boolean; selectionCount: number; canGroup: boolean; canUngroup: boolean }>();
 const emit = defineEmits<{
   insert: [kind: "text" | "markdown" | "image"];
   insertShape: [shape: ShapeKind];
   order: [action: ElementOrderAction];
   align: [align: ElementAlign, relativeTo: "scene" | "selection"];
   distribute: [axis: "horizontal" | "vertical"];
+  group: [];
+  ungroup: [];
   duplicate: [];
   delete: [];
 }>();
@@ -37,6 +39,8 @@ const ICON = {
   top: "M3 4h18M7 8v12h4V8zM14 8v7h4V8z",
   middleV: "M3 12h18M7 5v14h4V5zM14 8v8h4V8z",
   bottom: "M3 20h18M7 4v12h4V4zM14 9v7h4V9z",
+  group: "M3 3h18v18H3zM7 8h6v5H7zM12 12h5v5h-5z",
+  ungroup: "M3 3h8v8H3zM13 13h8v8h-8z",
   distributeH: "M4 3v18M20 3v18M9 7h6v10H9z",
   distributeV: "M3 4h18M3 20h18M7 9h10v6H7z",
   duplicate: "M9 9h11v11H9zM5 15H4V4h11v1",
@@ -111,6 +115,17 @@ const shapeKeys: Record<ShapeKind, MessageKey> = {
       <button type="button" class="tool danger" :disabled="!hasElement" data-testid="element-delete" :title="t('app.elementDelete')" @click="emit('delete')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.trash" /></svg>
         <span>{{ t("app.elementDelete") }}</span>
+      </button>
+    </div>
+
+    <div class="tool-grid group-tools">
+      <button type="button" class="tool" :disabled="!canGroup" data-testid="element-group" :title="t('app.groupHint')" @click="emit('group')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.group" /></svg>
+        <span>{{ t("app.group") }}</span>
+      </button>
+      <button type="button" class="tool" :disabled="!canUngroup" data-testid="element-ungroup" :title="t('app.ungroupHint')" @click="emit('ungroup')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.ungroup" /></svg>
+        <span>{{ t("app.ungroup") }}</span>
       </button>
     </div>
 

@@ -40,6 +40,10 @@ export type Command =
   /** Setzt mehrere Rechtecke in einem Schritt (Gruppenverschieben/-skalieren). */
   | { type: "SetElementRects"; sceneId: Id; rects: { elementId: Id; rect: Rect }[] }
   | { type: "RemoveElements"; sceneId: Id; elementIds: Id[] }
+  /** Fasst Elemente (samt Mitgliedern ihrer bisherigen Gruppen) zu einer flachen Gruppe zusammen. */
+  | { type: "GroupElements"; sceneId: Id; elementIds: Id[] }
+  /** Löst die Gruppen der gewählten Elemente auf. */
+  | { type: "UngroupElements"; sceneId: Id; elementIds: Id[] }
   | { type: "SetElementsStyle"; sceneId: Id; elementIds: Id[]; patch: ElementStylePatch }
   /** Kopien mit neuen IDs, leicht versetzt, oberste Ebenen, in der Lesereihenfolge hinter dem jeweiligen Original. */
   | { type: "DuplicateElements"; sceneId: Id; elementIds: Id[] }
@@ -93,7 +97,10 @@ function allIds(doc: PresentationDocument): Set<string> {
   const ids = new Set<string>();
   for (const s of doc.scenes) {
     ids.add(s.id);
-    for (const e of s.elements) ids.add(e.id);
+    for (const e of s.elements) {
+      ids.add(e.id);
+      if (e.groupId) ids.add(e.groupId);
+    }
   }
   const nav = doc.navigation;
   if (nav.mode === "board") {
@@ -447,6 +454,8 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
     }
     case "SetElementRects":
     case "SetElementsStyle":
+    case "GroupElements":
+    case "UngroupElements":
     case "RemoveElements":
     case "DuplicateElements":
     case "ReorderElements":
@@ -497,12 +506,25 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
           if (hit) applied += 1;
         }
         if (applied === 0) return fail("cmd.nothingToFormat", "patch");
+      } else if (command.type === "GroupElements") {
+        const groups = new Set(picked.map((e) => e.groupId).filter((g): g is Id => g !== undefined));
+        const members = scene.elements.filter((e) => unique.includes(e.id) || (e.groupId !== undefined && groups.has(e.groupId)));
+        if (members.length < 2) return fail("cmd.needTwo", "elementIds", { count: members.length });
+        if (groups.size === 1 && members.every((e) => e.groupId === [...groups][0])) return { ok: true, document: source };
+        const gid = createId("grp", taken);
+        taken.add(gid);
+        for (const e of members) e.groupId = gid;
+      } else if (command.type === "UngroupElements") {
+        const groups = new Set(picked.map((e) => e.groupId).filter((g): g is Id => g !== undefined));
+        if (groups.size === 0) return { ok: true, document: source };
+        for (const e of scene.elements) if (e.groupId !== undefined && groups.has(e.groupId)) delete e.groupId;
       } else if (command.type === "RemoveElements") {
         scene.elements = scene.elements.filter((e) => !unique.includes(e.id));
         scene.readingOrder = scene.readingOrder.filter((r) => !unique.includes(r));
       } else if (command.type === "DuplicateElements") {
         const top = Math.max(...scene.elements.map((e) => e.zIndex));
         const created: Id[] = [];
+        const groupMap = new Map<Id, Id>();
         // in Stapelreihenfolge kopieren, damit die Kopien dieselbe relative Reihenfolge behalten
         [...picked].sort((a, b) => a.zIndex - b.zIndex).forEach((el, k) => {
           const copy = structuredClone(el);
@@ -514,6 +536,16 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
             y: Math.max(0, Math.min(el.rect.y + 40, Math.max(0, doc.size.height - el.rect.height))),
           };
           copy.zIndex = top + 1 + k;
+          if (el.groupId !== undefined) {
+            // Kopien bilden eine eigene Gruppe (Einzelne ohne Partner werden unten wieder gelöst)
+            let g = groupMap.get(el.groupId);
+            if (!g) {
+              g = createId("grp", taken);
+              taken.add(g);
+              groupMap.set(el.groupId, g);
+            }
+            copy.groupId = g;
+          }
           scene.elements.push(copy);
           const at = scene.readingOrder.indexOf(el.id);
           scene.readingOrder.splice(at >= 0 ? at + 1 : scene.readingOrder.length, 0, copy.id);
@@ -545,40 +577,59 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
         stack.forEach((e, k) => {
           e.zIndex = k;
         });
-      } else if (command.type === "AlignElements") {
-        const sel = command.relativeTo === "selection" && picked.length >= 2;
-        const minX = sel ? Math.min(...picked.map((e) => e.rect.x)) : 0;
-        const maxX = sel ? Math.max(...picked.map((e) => e.rect.x + e.rect.width)) : doc.size.width;
-        const minY = sel ? Math.min(...picked.map((e) => e.rect.y)) : 0;
-        const maxY = sel ? Math.max(...picked.map((e) => e.rect.y + e.rect.height)) : doc.size.height;
-        for (const { rect: r } of picked) {
-          switch (command.align) {
-            case "left": r.x = minX; break;
-            case "centerH": r.x = Math.round((minX + maxX - r.width) / 2); break;
-            case "right": r.x = maxX - r.width; break;
-            case "top": r.y = minY; break;
-            case "middleV": r.y = Math.round((minY + maxY - r.height) / 2); break;
-            case "bottom": r.y = maxY - r.height; break;
-          }
-          r.x = Math.max(0, r.x);
-          r.y = Math.max(0, r.y);
-        }
       } else {
-        if (picked.length < 3) return fail("cmd.needThree", "elementIds", { count: picked.length });
-        const h = command.axis === "horizontal";
-        const sorted = [...picked].sort((a, b) => (h ? a.rect.x - b.rect.x : a.rect.y - b.rect.y));
-        const first = sorted[0];
-        const last = sorted[sorted.length - 1];
-        if (!first || !last) return fail("cmd.unknownElement", "elementIds");
-        const start = h ? first.rect.x : first.rect.y;
-        const end = h ? last.rect.x + last.rect.width : last.rect.y + last.rect.height;
-        const total = sorted.reduce((sum, e) => sum + (h ? e.rect.width : e.rect.height), 0);
-        const gap = (end - start - total) / (sorted.length - 1);
-        let pos = start;
-        for (const e of sorted) {
-          if (h) e.rect.x = Math.max(0, Math.round(pos));
-          else e.rect.y = Math.max(0, Math.round(pos));
-          pos += (h ? e.rect.width : e.rect.height) + gap;
+        // Gruppen wirken beim Ausrichten und Verteilen als eine Einheit (Umrandung aller Mitglieder).
+        const seen = new Set<Id>();
+        const units: { members: SceneElement[]; x: number; y: number; w: number; h: number }[] = [];
+        for (const el of picked) {
+          if (el.groupId !== undefined && seen.has(el.groupId)) continue;
+          const members = el.groupId === undefined ? [el] : scene.elements.filter((m) => m.groupId === el.groupId);
+          if (el.groupId !== undefined) seen.add(el.groupId);
+          const x = Math.min(...members.map((m) => m.rect.x));
+          const y = Math.min(...members.map((m) => m.rect.y));
+          units.push({ members, x, y, w: Math.max(...members.map((m) => m.rect.x + m.rect.width)) - x, h: Math.max(...members.map((m) => m.rect.y + m.rect.height)) - y });
+        }
+        const place = (u: (typeof units)[number], nx: number, ny: number): void => {
+          const dx = Math.max(0, Math.round(nx)) - u.x;
+          const dy = Math.max(0, Math.round(ny)) - u.y;
+          for (const m of u.members) {
+            m.rect.x += dx;
+            m.rect.y += dy;
+          }
+        };
+        if (command.type === "AlignElements") {
+          const sel = command.relativeTo === "selection" && units.length >= 2;
+          const minX = sel ? Math.min(...units.map((u) => u.x)) : 0;
+          const maxX = sel ? Math.max(...units.map((u) => u.x + u.w)) : doc.size.width;
+          const minY = sel ? Math.min(...units.map((u) => u.y)) : 0;
+          const maxY = sel ? Math.max(...units.map((u) => u.y + u.h)) : doc.size.height;
+          for (const u of units) {
+            switch (command.align) {
+              case "left": place(u, minX, u.y); break;
+              case "centerH": place(u, (minX + maxX - u.w) / 2, u.y); break;
+              case "right": place(u, maxX - u.w, u.y); break;
+              case "top": place(u, u.x, minY); break;
+              case "middleV": place(u, u.x, (minY + maxY - u.h) / 2); break;
+              case "bottom": place(u, u.x, maxY - u.h); break;
+            }
+          }
+        } else {
+          if (units.length < 3) return fail("cmd.needThree", "elementIds", { count: units.length });
+          const h = command.axis === "horizontal";
+          const sorted = [...units].sort((a, b) => (h ? a.x - b.x : a.y - b.y));
+          const first = sorted[0];
+          const last = sorted[sorted.length - 1];
+          if (!first || !last) return fail("cmd.unknownElement", "elementIds");
+          const start = h ? first.x : first.y;
+          const end = h ? last.x + last.w : last.y + last.h;
+          const total = sorted.reduce((sum, u) => sum + (h ? u.w : u.h), 0);
+          const gap = (end - start - total) / (sorted.length - 1);
+          let pos = start;
+          for (const u of sorted) {
+            if (h) place(u, pos, u.y);
+            else place(u, u.x, pos);
+            pos += (h ? u.w : u.h) + gap;
+          }
         }
       }
       break;
@@ -648,6 +699,13 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
       Object.assign(fp, command.patch);
       break;
     }
+  }
+
+  // Gruppen mit weniger als zwei Mitgliedern lösen sich auf (z. B. nach Löschen).
+  for (const sc of doc.scenes) {
+    const count = new Map<Id, number>();
+    for (const e of sc.elements) if (e.groupId !== undefined) count.set(e.groupId, (count.get(e.groupId) ?? 0) + 1);
+    for (const e of sc.elements) if (e.groupId !== undefined && (count.get(e.groupId) ?? 0) < 2) delete e.groupId;
   }
 
   const checked = validateDocument(doc);

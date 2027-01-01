@@ -279,6 +279,70 @@ describe("Dokument-Commands", () => {
     expect(applyCommand(doc, { type: "SetElementsStyle", sceneId, elementIds: [], patch: { width: 100 } }).ok).toBe(false);
   });
 
+  it("Gruppen: gruppieren, auflösen, Duplizieren mit eigener Gruppe, Auflösung bei Löschen, Ausrichten als Einheit", () => {
+    let doc = base();
+    const sceneId = doc.scenes[0]!.id;
+    const ids: string[] = [];
+    for (const [k, rect] of [
+      { x: 100, y: 100, width: 100, height: 100 },
+      { x: 300, y: 150, width: 100, height: 100 },
+      { x: 700, y: 400, width: 100, height: 100 },
+      { x: 1000, y: 100, width: 100, height: 100 },
+    ].entries()) {
+      const r = ok(applyCommand(doc, { type: "AddElement", sceneId, element: { kind: "shape", shape: k % 2 ? "ellipse" : "rectangle" }, rect }));
+      doc = r.document;
+      ids.push(r.createdElementId!);
+    }
+    const [a, b, c, d] = ids as [string, string, string, string];
+    const el = (id: string) => doc.scenes[0]!.elements.find((e) => e.id === id)!;
+
+    expect(applyCommand(doc, { type: "GroupElements", sceneId, elementIds: [a] }).ok).toBe(false);
+    doc = ok(applyCommand(doc, { type: "GroupElements", sceneId, elementIds: [a, b] })).document;
+    expect(el(a).groupId).toBeTruthy();
+    expect(el(a).groupId).toBe(el(b).groupId);
+    expect(el(c).groupId).toBeUndefined();
+    // Erneutes Gruppieren derselben Gruppe ändert nichts
+    const same = applyCommand(doc, { type: "GroupElements", sceneId, elementIds: [a, b] });
+    expect(same).toMatchObject({ ok: true, document: doc });
+
+    // Gruppe + weiteres Element: flach zusammengeführt (auch wenn nur ein Mitglied gewählt wurde)
+    const merged = ok(applyCommand(doc, { type: "GroupElements", sceneId, elementIds: [b, c] })).document;
+    const mg = merged.scenes[0]!.elements.find((e) => e.id === a)!.groupId;
+    expect(merged.scenes[0]!.elements.filter((e) => e.groupId === mg).map((e) => e.id).sort()).toEqual([a, b, c].sort());
+
+    // Ausrichten: Gruppe [a,b] bleibt als Einheit zusammen, c und d werden einzeln ausgerichtet
+    const bounds = (x: string[]) => {
+      const rs = x.map((id) => el(id).rect);
+      return { l: Math.min(...rs.map((r) => r.x)), r: Math.max(...rs.map((r) => r.x + r.width)) };
+    };
+    const gapBefore = el(b).rect.x - el(a).rect.x;
+    doc = ok(applyCommand(doc, { type: "AlignElements", sceneId, elementIds: [a, c], align: "right", relativeTo: "selection" })).document;
+    expect(el(b).rect.x - el(a).rect.x).toBe(gapBefore);
+    expect(bounds([a, b]).r).toBe(el(c).rect.x + el(c).rect.width);
+    // Verteilen zählt Einheiten: Gruppe + c = nur zwei Einheiten
+    expect(applyCommand(doc, { type: "DistributeElements", sceneId, elementIds: [a, b, c], axis: "horizontal" }).ok).toBe(false);
+    ok(applyCommand(doc, { type: "DistributeElements", sceneId, elementIds: [a, b, c, d], axis: "horizontal" }));
+
+    // Duplizieren: Kopien bilden eine eigene Gruppe
+    const dup = ok(applyCommand(doc, { type: "DuplicateElements", sceneId, elementIds: [a, b] }));
+    const copies = dup.document.scenes[0]!.elements.filter((e) => dup.createdElementIds!.includes(e.id));
+    expect(copies[0]!.groupId).toBeTruthy();
+    expect(copies[0]!.groupId).toBe(copies[1]!.groupId);
+    expect(copies[0]!.groupId).not.toBe(el(a).groupId);
+    // Nur ein Mitglied kopiert: Kopie ist ungruppiert
+    const one = ok(applyCommand(doc, { type: "DuplicateElements", sceneId, elementIds: [a] }));
+    expect(one.document.scenes[0]!.elements.find((e) => e.id === one.createdElementId)!.groupId).toBeUndefined();
+
+    // Löschen eines Mitglieds löst die Rest-Gruppe auf
+    const removed = ok(applyCommand(doc, { type: "RemoveElements", sceneId, elementIds: [a] })).document;
+    expect(removed.scenes[0]!.elements.find((e) => e.id === b)!.groupId).toBeUndefined();
+
+    // Auflösen
+    const un = ok(applyCommand(doc, { type: "UngroupElements", sceneId, elementIds: [b] })).document;
+    expect(un.scenes[0]!.elements.some((e) => e.groupId !== undefined)).toBe(false);
+    expect(applyCommand(un, { type: "UngroupElements", sceneId, elementIds: [a] })).toMatchObject({ ok: true, document: un });
+  });
+
   it("SetElementText ändert Text oder Markdown; Bildelemente werden abgelehnt", () => {
     const doc = base();
     const r = ok(applyCommand(doc, { type: "SetElementText", sceneId: "intro", elementId: "intro-title", text: "Neuer Titel" }));

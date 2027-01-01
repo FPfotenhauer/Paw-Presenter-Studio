@@ -50,6 +50,8 @@ interface ElementBase {
   id: Id;
   rect: Rect;
   zIndex: number;
+  /** Gemeinsame Gruppe (flach, ohne Verschachtelung); Mitglieder werden gemeinsam gewählt und bewegt. */
+  groupId?: Id;
 }
 
 export interface TextElement extends ElementBase {

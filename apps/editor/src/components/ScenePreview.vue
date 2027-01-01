@@ -59,14 +59,37 @@ function commitRects(items: { id: string; rect: Rect }[]): void {
 
 /** Lokaler Stand der Auswahl: gilt sofort, auch bevor die Props nach dem Emit nachziehen. */
 let sel: string[] = [];
+/** Wer ein Gruppenmitglied wählt, wählt die ganze Gruppe. */
+function expand(ids: string[]): string[] {
+  const groups = new Set(props.scene.elements.filter((e) => ids.includes(e.id) && e.groupId !== undefined).map((e) => e.groupId));
+  return [...new Set([...ids, ...props.scene.elements.filter((e) => e.groupId !== undefined && groups.has(e.groupId)).map((e) => e.id)])];
+}
 function setSel(ids: string[]): void {
-  sel = [...new Set(ids)];
+  sel = expand(ids);
   updateSelection();
   emit("select", [...sel]);
 }
 const isAdditive = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): boolean => e.shiftKey || e.ctrlKey || e.metaKey;
 const rectOfId = (id: string): Rect | undefined => props.scene.elements.find((e) => e.id === id)?.rect;
 const boxOf = (id: string): HTMLElement | null => overlay?.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(id)}"]`) ?? null;
+
+/** Positioniert die Gruppenrahmen um die (ggf. gerade gezogenen) Mitglieder. */
+function placeFrames(layer: HTMLElement | undefined, live?: Map<string, Rect>): void {
+  const pad = 6;
+  for (const f of layer?.querySelectorAll<HTMLElement>(".edit-group") ?? []) {
+    const rects = (f.dataset["members"] ?? "").split(",").flatMap((id) => {
+      const r = live?.get(id) ?? rectOfId(id);
+      return r ? [r] : [];
+    });
+    if (rects.length === 0) continue;
+    const x = Math.min(...rects.map((r) => r.x)) - pad;
+    const y = Math.min(...rects.map((r) => r.y)) - pad;
+    f.style.left = `${x}px`;
+    f.style.top = `${y}px`;
+    f.style.width = `${Math.max(...rects.map((r) => r.x + r.width)) + pad - x}px`;
+    f.style.height = `${Math.max(...rects.map((r) => r.y + r.height)) + pad - y}px`;
+  }
+}
 
 /** Bearbeitungsebene über der Szene: wählbare, verschiebbare und skalierbare Boxen in logischen Koordinaten. */
 function buildOverlay(d: Document): HTMLElement {
@@ -102,7 +125,7 @@ function buildOverlay(d: Document): HTMLElement {
     band.el.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
     if (!band.moved) return;
     const hit = props.scene.elements.filter((el) => el.rect.x < x + w && x < el.rect.x + el.rect.width && el.rect.y < y + h && y < el.rect.y + el.rect.height).map((el) => el.id);
-    sel = [...new Set([...band.base, ...hit])];
+    sel = expand([...band.base, ...hit]);
     updateSelection();
   });
   const endBand = (e: PointerEvent): void => {
@@ -116,13 +139,26 @@ function buildOverlay(d: Document): HTMLElement {
   layer.addEventListener("pointerup", endBand);
   layer.addEventListener("pointercancel", endBand);
 
+  // Gruppenrahmen: gestrichelte Umrandung aller Mitglieder (nur Anzeige)
+  const groupIds = [...new Set(props.scene.elements.map((e) => e.groupId).filter((g): g is string => g !== undefined))];
+  for (const gid of groupIds) {
+    const frameEl = d.createElement("div");
+    frameEl.className = "edit-group";
+    frameEl.dataset["groupFrame"] = gid;
+    frameEl.dataset["members"] = props.scene.elements.filter((e) => e.groupId === gid).map((e) => e.id).join(",");
+    frameEl.setAttribute("aria-hidden", "true");
+    layer.appendChild(frameEl);
+  }
+  placeFrames(layer);
+
   const ordered = [...props.scene.elements].sort((a, b) => a.zIndex - b.zIndex);
   for (const element of ordered) {
     const box = d.createElement("div");
     box.className = "edit-box";
     box.tabIndex = 0;
     box.setAttribute("role", "button");
-    box.setAttribute("aria-label", elementLabel(element));
+    box.setAttribute("aria-label", elementLabel(element) + (element.groupId ? ` ${t("app.groupedSuffix")}` : ""));
+    if (element.groupId) box.dataset["groupId"] = element.groupId;
     box.dataset["elementId"] = element.id;
     box.dataset["testid"] = `box-${element.id}`;
     box.style.zIndex = String(element.zIndex + 1);
@@ -140,7 +176,8 @@ function buildOverlay(d: Document): HTMLElement {
       const resizing = e.target === handle;
       if (isAdditive(e) && !resizing) {
         const wasSelected = sel.includes(element.id);
-        setSel(wasSelected ? sel.filter((id) => id !== element.id) : [...sel, element.id]);
+        const members = expand([element.id]);
+        setSel(wasSelected ? sel.filter((id) => !members.includes(id)) : [...sel, ...members]);
         if (!wasSelected) box.focus();
         e.preventDefault();
         return;
@@ -172,6 +209,7 @@ function buildOverlay(d: Document): HTMLElement {
         const b = boxOf(item.id);
         if (b) placeBox(b, next);
       }
+      placeFrames(overlay, drag.current);
     });
     const end = (e: PointerEvent): void => {
       if (!drag) return;
@@ -202,7 +240,7 @@ function buildOverlay(d: Document): HTMLElement {
       const step = e.altKey ? 1 : KEY_STEP;
       const delta: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
       const d2 = delta[e.key];
-      const ids = sel.includes(element.id) ? sel : [element.id];
+      const ids = sel.includes(element.id) ? sel : expand([element.id]);
       if (d2) {
         e.preventDefault();
         const items = ids.flatMap((id) => {
@@ -214,6 +252,9 @@ function buildOverlay(d: Document): HTMLElement {
       } else if (ctrl && e.key.toLowerCase() === "a") {
         e.preventDefault();
         setSel(props.scene.elements.map((el) => el.id));
+      } else if (ctrl && e.key.toLowerCase() === "g") {
+        e.preventDefault();
+        emit("command", { type: e.shiftKey ? "UngroupElements" : "GroupElements", sceneId: props.scene.id, elementIds: [...ids] });
       } else if (ctrl && e.key.toLowerCase() === "d") {
         e.preventDefault();
         emit("command", { type: "DuplicateElements", sceneId: props.scene.id, elementIds: [...ids] });
@@ -240,6 +281,10 @@ function updateSelection(): void {
     const selected = sel.includes(box.dataset["elementId"] ?? "");
     box.classList.toggle("selected", selected);
     box.setAttribute("aria-pressed", String(selected));
+  }
+  for (const f of overlay?.querySelectorAll<HTMLElement>(".edit-group") ?? []) {
+    const members = (f.dataset["members"] ?? "").split(",");
+    f.classList.toggle("selected", members.every((id) => sel.includes(id)));
   }
 }
 
