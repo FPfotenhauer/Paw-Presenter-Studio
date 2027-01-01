@@ -9,7 +9,7 @@ Format: Status, Kontext, Optionen, Entscheidung, Folgen, Anforderungs-IDs. Statu
 | [003](ADR-003-renderer-und-navigation.md) | Gemeinsamer DOM-Renderer, eigene Navigationsstrategien, kein Reveal.js | Akzeptiert |
 | [004](ADR-004-standalone-html-export.md) | Eigenständiger HTML-Export und sichere Einbettung | Akzeptiert |
 | [005](ADR-005-designpakete-und-policies.md) | Designpakete, Snapshot und deklarative Policies | Vorläufig |
-| [006](ADR-006-persistenz.md) | Lokale Persistenz (IndexedDB) | Offen |
+| [006](ADR-006-persistenz.md) | Lokale Persistenz (IndexedDB, Autosave) | Akzeptiert |
 | [007](ADR-007-markdown.md) | Markdown-Teilsatz | Vorläufig |
 | [008](ADR-008-pakete-und-abhaengigkeiten.md) | Paketschnitt und Abhängigkeitspolitik | Akzeptiert |
 | [009](ADR-009-lizenz.md) | Lizenz des eigenen Codes: BSD-3-Clause | Akzeptiert (Entscheidung des Projektverantwortlichen) |

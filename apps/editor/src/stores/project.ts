@@ -1,11 +1,12 @@
-import { computed, ref, shallowRef } from "vue";
-import { applyCommand, createPresentation, type Command, type ElementAlign, type ElementOrderAction, type StartLayout } from "@pps/editor-core";
+import { computed, ref, shallowRef, watch } from "vue";
+import { applyCommand, canRedo as histCanRedo, canUndo as histCanUndo, createPresentation, emptyHistory, recordChange, redo as histRedo, redoLabel as histRedoLabel, undo as histUndo, undoLabel as histUndoLabel, type Command, type HistoryState, type ElementAlign, type ElementOrderAction, type StartLayout } from "@pps/editor-core";
 import { blockingDiagnostics, checkDesign, createNeutralDesignPack, warningDiagnostics } from "@pps/design";
 import { createExampleDesigns, createSampleProject } from "@pps/examples";
 import { buildExport } from "@pps/export-html";
+import { coalesceKey, historyLabelKey } from "../history-labels";
 import { allAssetDescriptors, createId, describeImageAsset } from "@pps/model";
 import type { AssetStore, DesignPack, Diagnostic, Id, PresentationDocument, Rect, ShapeKind } from "@pps/model";
-import { loadDesignPack, loadProject, saveDesignPack, saveProject } from "@pps/project-storage";
+import { createIndexedDbDraftStore, loadDesignPack, loadProject, restoreDraft, saveDesignPack, saveDraft, saveProject, type DraftFailure, type DraftStore } from "@pps/project-storage";
 // Der Player wird vor dem Editor-Build/-Dev gebaut (`npm run build:player`) und als Text in den Export eingebettet.
 import playerBundle from "../../../../packages/player/dist/player.iife.js?raw";
 import { describeDiagnostic, t, type MessageKey } from "../i18n/de";
@@ -37,7 +38,7 @@ const messages = ref<Message[]>([]);
 const exportOutcome = ref<ExportOutcome | undefined>(undefined);
 /** Zählt abgelehnte Änderungen; die Eigenschaftsfelder werden dann neu aufgebaut und zeigen wieder den Dokumentwert. */
 const rejectedEdits = ref(0);
-/** Ungespeicherte Änderungen seit dem letzten Speichern/Öffnen/Erstellen (es gibt noch keinen Autosave, P-03). */
+/** Änderungen seit dem letzten Speichern als Datei (`.hpres`) bzw. Öffnen/Erstellen; unabhängig vom lokalen Autosave. */
 const dirty = ref(false);
 
 export interface DesignChoice {
@@ -63,8 +64,35 @@ const lastImportedDesign = ref<number | undefined>(undefined);
 /** Ausgewähltes Element der aktuellen Szene (UI-Zustand, nicht Teil des Dokuments). */
 /** Mehrfachauswahl von Elementen der gewählten Szene (Reihenfolge = Auswahlreihenfolge). */
 const selectedElementIds = ref<Id[]>([]);
+
+/** Rückgängig/Wiederholen (P-04): reiner Editor-Zustand, nicht Teil von Dokument, Archiv oder Player. */
+interface Snapshot {
+  document: PresentationDocument;
+  assets: Map<string, Uint8Array>;
+}
+const history = shallowRef<HistoryState<Snapshot>>(emptyHistory());
 /** Nur gesetzt, wenn genau ein Element gewählt ist (Einzelbearbeitung im Eigenschaften-Panel). */
 const selectedElementId = computed<Id | undefined>(() => (selectedElementIds.value.length === 1 ? selectedElementIds.value[0] : undefined));
+
+/**
+ * Autosave (P-03, ADR-006): Der Entwurf wird kurz nach jeder Änderung lokal in IndexedDB gesichert.
+ * Der Status ist immer sichtbar; ein Fehler wird nie als Erfolg gemeldet.
+ */
+export type AutosaveState =
+  | { status: "idle" }
+  | { status: "pending" }
+  | { status: "saving" }
+  | { status: "saved"; savedAt: number }
+  | { status: "error"; reason: DraftFailure };
+const autosave = ref<AutosaveState>({ status: "idle" });
+const AUTOSAVE_DELAY_MS = 1500;
+let draftStore: DraftStore | undefined;
+let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+let autosaveWriting = false;
+let autosaveDirtyAgain = false;
+let lastSaved: { document: PresentationDocument; assets: AssetStore } | undefined;
+let autosaveStarted = false;
+let autosaveFailing = false;
 
 /** Zielgröße (logische Einheiten), in die neu platzierte Bilder passen. */
 const IMAGE_BOX = { width: 1200, height: 720 } as const;
@@ -120,6 +148,10 @@ function fileSlug(title: string): string {
   return slug || "praesentation";
 }
 
+export function formatTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+}
+
 export function useProject() {
   const diagnostics = computed(() => checkDesign(document.value));
   const selectedScene = computed(() => document.value.scenes.find((s) => s.id === selectedSceneId.value));
@@ -135,12 +167,26 @@ export function useProject() {
     if (next.length !== cur.length || next.some((id, i) => id !== cur[i])) selectedElementIds.value = next;
   }
 
-  function dispatch(command: Command): boolean {
+  /** Zustand, den der Verlauf sichert: Dokument samt zugehöriger Medien. */
+  function snapshot(): Snapshot {
+    return { document: document.value, assets: assets.value };
+  }
+
+  /**
+   * Führt einen Command aus und sichert den Zustand davor im Verlauf.
+   * `baseline`/`label` erlauben, mehrere Commands (z. B. Medium + Element) als einen Schritt zu verbuchen.
+   */
+  function dispatch(command: Command, options: { record?: boolean; baseline?: Snapshot; label?: Parameters<typeof historyLabelKey>[0] } = {}): boolean {
+    const before = options.baseline ?? snapshot();
     const result = applyCommand(document.value, command);
     if (!result.ok) {
       sayDiagnostics("app.editRejected", result.diagnostics);
       rejectedEdits.value += 1;
       return false;
+    }
+    if (result.document !== document.value && options.record !== false) {
+      const key = coalesceKey(command);
+      history.value = recordChange(history.value, before, options.label ?? command.type, key === undefined ? {} : { coalesceKey: key });
     }
     document.value = result.document;
     dirty.value = true;
@@ -178,6 +224,127 @@ export function useProject() {
   function moveScene(sceneId: Id, toIndex: number): boolean {
     return dispatch({ type: "MoveScene", sceneId, toIndex });
   }
+
+  function autosaveNeeded(): boolean {
+    return !(lastSaved && lastSaved.document === document.value && lastSaved.assets === assets.value);
+  }
+
+  function scheduleAutosave(delay = AUTOSAVE_DELAY_MS): void {
+    if (!draftStore || !autosaveNeeded()) return;
+    if (autosave.value.status !== "saving") autosave.value = { status: "pending" };
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => void runAutosave(), delay);
+  }
+
+  async function runAutosave(): Promise<void> {
+    clearTimeout(autosaveTimer);
+    if (!draftStore || !autosaveNeeded()) return;
+    if (autosaveWriting) {
+      autosaveDirtyAgain = true;
+      return;
+    }
+    autosaveWriting = true;
+    autosave.value = { status: "saving" };
+    const snapshotNow = { document: document.value, assets: assets.value };
+    const result = await saveDraft(draftStore, snapshotNow.document, snapshotNow.assets);
+    autosaveWriting = false;
+    if (result.ok) {
+      lastSaved = snapshotNow;
+      autosaveFailing = false;
+      autosave.value = { status: "saved", savedAt: result.value.savedAt };
+    } else {
+      const reason: DraftFailure = "reason" in result ? result.reason : "failed";
+      autosave.value = { status: "error", reason };
+      if (!autosaveFailing) say("error", t(`app.autosave.error.${reason}` as const));
+      autosaveFailing = true;
+    }
+    if (autosaveDirtyAgain || (result.ok && autosaveNeeded())) {
+      autosaveDirtyAgain = false;
+      scheduleAutosave();
+    }
+  }
+
+  /**
+   * Startet den Autosave: stellt einen vorhandenen Entwurf wieder her (über den Import mit voller Validierung)
+   * und beobachtet danach Dokument und Medien. Ohne IndexedDB bleibt der Status sichtbar auf „Fehler“.
+   */
+  async function startAutosave(store: DraftStore = createIndexedDbDraftStore()): Promise<void> {
+    if (autosaveStarted) return;
+    autosaveStarted = true;
+    draftStore = store;
+    const untouched = document.value;
+    const restored = await restoreDraft(store);
+    if (restored?.ok) {
+      // Hat die Person schon gearbeitet, bevor der Speicher antwortete, gewinnt die aktuelle Arbeit.
+      if (document.value === untouched) {
+        document.value = restored.project.document;
+        assets.value = restored.project.assets;
+        history.value = emptyHistory();
+        selectedElementIds.value = [];
+        const nav = restored.project.document.navigation;
+        selectedSceneId.value = nav.mode === "board" ? nav.placements[0]?.sceneId : nav.instances[0]?.sceneId;
+        dirty.value = true;
+        lastSaved = { document: document.value, assets: assets.value };
+        autosave.value = { status: "saved", savedAt: restored.savedAt };
+        say("info", t("app.autosave.restored", { title: restored.title, time: formatTime(restored.savedAt) }));
+      }
+    } else if (restored) {
+      const reason = restored.reason;
+      if (reason) autosave.value = { status: "error", reason };
+      say("error", reason ? t(`app.autosave.error.${reason}` as const) : t("app.autosave.restoreFailed"));
+    }
+    watch([document, assets], () => scheduleAutosave());
+    const flush = (): void => {
+      if (globalThis.document.visibilityState === "hidden") void runAutosave();
+    };
+    globalThis.document.addEventListener("visibilitychange", flush);
+    globalThis.addEventListener("pagehide", () => void runAutosave());
+    if (autosaveNeeded() && dirty.value) scheduleAutosave();
+  }
+
+  /** Nach Undo/Redo: Auswahl auf vorhandene Szene/Elemente zurückführen. */
+  function restore(state: Snapshot): void {
+    document.value = state.document;
+    assets.value = state.assets;
+    dirty.value = true;
+    exportOutcome.value = undefined;
+    if (!state.document.scenes.some((sc) => sc.id === selectedSceneId.value)) {
+      const nav = state.document.navigation;
+      const first = nav.mode === "board" ? nav.placements[0]?.sceneId : nav.instances[0]?.sceneId;
+      select(first);
+    }
+    const existing = new Set(state.document.scenes.flatMap((sc) => sc.elements.map((e) => e.id)));
+    selectedElementIds.value = selectedElementIds.value.filter((id) => existing.has(id));
+  }
+
+  function undo(): boolean {
+    const step = histUndo(history.value, snapshot());
+    if (!step) return false;
+    history.value = step.history;
+    restore(step.state);
+    say("info", t("app.undone", { label: t(historyLabelKey(step.label as Parameters<typeof historyLabelKey>[0])) }));
+    return true;
+  }
+
+  function redo(): boolean {
+    const step = histRedo(history.value, snapshot());
+    if (!step) return false;
+    history.value = step.history;
+    restore(step.state);
+    say("info", t("app.redone", { label: t(historyLabelKey(step.label as Parameters<typeof historyLabelKey>[0])) }));
+    return true;
+  }
+
+  const canUndo = computed(() => histCanUndo(history.value));
+  const canRedo = computed(() => histCanRedo(history.value));
+  const undoName = computed(() => {
+    const l = histUndoLabel(history.value);
+    return l ? t(historyLabelKey(l as Parameters<typeof historyLabelKey>[0])) : undefined;
+  });
+  const redoName = computed(() => {
+    const l = histRedoLabel(history.value);
+    return l ? t(historyLabelKey(l as Parameters<typeof historyLabelKey>[0])) : undefined;
+  });
 
   /** Fügt ein Text- oder Markdownelement in die gewählte Szene ein (E-01, E-02). */
   function addElement(kind: "text" | "markdown"): boolean {
@@ -221,11 +388,18 @@ export function useProject() {
       return false;
     }
     const asset = described.value;
-    if (!dispatch({ type: "AddAsset", asset })) return false;
+    const baseline = snapshot();
+    if (!dispatch({ type: "AddAsset", asset }, { record: false })) return false;
     assets.value = new Map(assets.value).set(asset.id, bytes);
     const alt = asset.name.replace(/\.[^.]+$/, "");
     const rect = imageRect(document.value.size, await imageDimensions(bytes, asset.mime));
-    return dispatch({ type: "AddElement", sceneId: scene.id, element: { kind: "image", assetId: asset.id, alt }, rect });
+    const added = dispatch({ type: "AddElement", sceneId: scene.id, element: { kind: "image", assetId: asset.id, alt }, rect }, { baseline, label: "AddImage" });
+    if (!added) {
+      // Element abgelehnt: das bereits eingetragene Medium wieder zurücknehmen
+      document.value = baseline.document;
+      assets.value = baseline.assets;
+    }
+    return added;
   }
 
   function loadSample(): void {
@@ -235,6 +409,7 @@ export function useProject() {
     select(sample.document.scenes[0]?.id);
     exportOutcome.value = undefined;
     dirty.value = false;
+    history.value = emptyHistory();
   }
 
   /** Lädt ein Designpaket aus `.hdesign` in die Bibliothek; erst nach vollständiger Prüfung (CD-01, Q-05). */
@@ -325,6 +500,7 @@ export function useProject() {
     exportOutcome.value = undefined;
     mode.value = "edit";
     dirty.value = false;
+    history.value = emptyHistory();
     say("info", t("app.newDone", { title: result.value.title }));
     return true;
   }
@@ -353,6 +529,7 @@ export function useProject() {
     select(loaded.value.document.scenes[0]?.id);
     exportOutcome.value = undefined;
     dirty.value = false;
+    history.value = emptyHistory();
     say("info", t("app.loaded"));
   }
 
@@ -406,6 +583,14 @@ export function useProject() {
     playerBundleAvailable: playerBundle.length > 0,
     select,
     dispatch,
+    autosave,
+    startAutosave,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    undoName,
+    redoName,
     duplicateScene,
     deleteScene,
     moveScene,

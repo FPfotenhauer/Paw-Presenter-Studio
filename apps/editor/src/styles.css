@@ -140,3 +140,6 @@ body{background:var(--bg);color:var(--text)}
 .edit-group{position:absolute;z-index:0;pointer-events:none;border:calc(2px / var(--s)) dotted var(--muted);border-radius:calc(4px / var(--s))}
 .edit-group.selected{border-color:var(--accent);border-style:dashed}
 .group-tools{margin-top:.4rem}
+.autosave{font-size:.85rem;color:var(--muted);margin-left:auto}
+.autosave.error{color:var(--err);font-weight:600}
+.autosave+.project-name{margin-left:1rem}

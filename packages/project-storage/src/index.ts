@@ -6,3 +6,14 @@ export {
   DESIGN_ARCHIVE_FORMAT_VERSION,
   type LoadedDesignPack,
 } from "./design-archive";
+export {
+  DraftStoreError,
+  createIndexedDbDraftStore,
+  createMemoryDraftStore,
+  restoreDraft,
+  saveDraft,
+  type DraftFailure,
+  type DraftRecord,
+  type DraftStore,
+  type RestoredDraft,
+} from "./draft-store";

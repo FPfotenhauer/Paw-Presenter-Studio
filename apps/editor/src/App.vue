@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import BoardProperties from "./components/BoardProperties.vue";
 import DesignPanel from "./components/DesignPanel.vue";
 import PreviewPane from "./components/PreviewPane.vue";
@@ -47,6 +47,23 @@ const canGroup = computed(() => {
 });
 const canUngroup = computed(() => selectedElements.value.some((e) => e.groupId !== undefined));
 
+/** Strg+Z / Strg+Y / Strg+Umschalt+Z; in Eingabefeldern bleibt das native Rückgängig des Browsers erhalten. */
+function onGlobalKey(e: KeyboardEvent): void {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || p.mode.value !== "edit" || newOpen.value) return;
+  const target = e.target;
+  if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+  const key = e.key.toLowerCase();
+  if (key === "z" && !e.shiftKey) p.undo();
+  else if (key === "y" || (key === "z" && e.shiftKey)) p.redo();
+  else return;
+  e.preventDefault();
+}
+onMounted(() => {
+  window.addEventListener("keydown", onGlobalKey);
+  void p.startAutosave();
+});
+onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKey));
+
 function onInsert(kind: "text" | "markdown" | "image"): void {
   if (kind === "image") imageInput.value?.click();
   else p.addElement(kind);
@@ -80,12 +97,17 @@ async function onFile(event: Event): Promise<void> {
       :mode="p.mode.value"
       :project-title="p.document.value.title"
       :dirty="p.dirty.value"
+      :autosave="p.autosave.value"
+      :undo-title="p.canUndo.value ? t('app.undoWith', { label: p.undoName.value ?? '' }) : undefined"
+      :redo-title="p.canRedo.value ? t('app.redoWith', { label: p.redoName.value ?? '' }) : undefined"
       @new="newOpen = true"
       @open="fileInput?.click()"
       @save="p.saveArchive()"
       @sample="p.loadSample()"
       @mode="p.setMode"
       @export="p.exportHtml(false)"
+      @undo="p.undo()"
+      @redo="p.redo()"
     />
     <input ref="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" tabindex="-1" :aria-label="t('app.imageInput')" data-testid="image-input" @change="onImage" />
     <input ref="designInput" type="file" accept=".hdesign,application/zip" class="sr-only" tabindex="-1" :aria-label="t('app.designImportInput')" data-testid="design-import-input" @change="onDesignFile" />

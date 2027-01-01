@@ -37,8 +37,8 @@ Aus den M-Anforderungen abgeleitet, nach Risiko geordnet:
 |---|---|---|
 | P-01 | ganz (eingeschränkt) | Dialog „Neue Präsentation“: Titel, Beschreibung, 16:9, Designpaket, Startfolie (Titel/Inhalt); wird gespeichert und wiederhergestellt. Einschränkung: nur 16:9 und nur das Beispielpaket wählbar |
 | P-02 | teilweise | Archiv-Roundtrip mit Bild und Logo getestet; Bild-Import per Oberfläche fehlt |
-| P-03 | **offen** | Kein Autosave/IndexedDB ([ADR-006](adr/ADR-006-persistenz.md)); Hinweis in der Oberfläche |
-| P-04 | **offen** | Commands sind unveränderlich und vorbereitet; keine History |
+| P-03 | ganz | Autosave in IndexedDB ([ADR-006](adr/ADR-006-persistenz.md)): ein Entwurf als `.hpres`, atomar, entprellt, Wiederherstellen beim Start, sichtbarer Status und Fehler; ein Entwurf pro Browserprofil, keine Projektliste |
+| P-04 | ganz | Verlauf (`editor-core/history.ts`, max. 100 Schritte, schnelle gleichartige Änderungen werden zusammengefasst) auf den Commands; Strg+Z/Y, Schaltflächen; Medien werden mit zurückgenommen. Verlauf ist reiner Editorzustand (nicht im Archiv/Player) und endet beim Öffnen/Neuanlegen |
 | P-05 | ganz | Import validiert vollständig vor Übernahme; Fehler lassen das Projekt unverändert (Unit + E2E) |
 | E-01 | teilweise | Hinzufügen, Titel ändern, Timeline sortieren; Duplizieren/Löschen/freies Sortieren fehlen |
 | E-02 | teilweise | Text, Markdown und Bild lassen sich über die Werkzeugleiste einfügen (Commands `AddElement`, `RemoveElement`); Formen fehlen |
@@ -61,7 +61,7 @@ Aus den M-Anforderungen abgeleitet, nach Risiko geordnet:
 | B-04 | teilweise | Pfad aus drei Fokuspunkten; „Kamera speichern“ aus aktueller Ansicht und Umsortieren im Editor fehlen |
 | B-05 | ganz | „Zum Pfad“ kehrt zum zuletzt erreichten Punkt zurück |
 | B-06 | teilweise | Tastatur komplett getestet; Touch: Tippen getestet, Pinch/Zwei-Finger-Pan nur implementiert |
-| B-07 | ganz | Zahlenfelder für Platzierung und Fokuspunkte (Undo/Redo erst mit P-04) |
+| B-07 | ganz | Zahlenfelder für Platzierung und Fokuspunkte (Undo/Redo über P-04) |
 | CD-01 | teilweise | Deklaratives Format und Validierung; Paketdatei `.hdesign` import-/exportierbar, Bibliothek nur je Sitzung, Upgrade-Vorschau fehlt ([ADR-013](adr/ADR-013-designpaket-archiv-und-bibliothek.md)). Das Designpaket ist optional: „Ohne Designpaket“ nutzt das eingebaute neutrale Paket als Snapshot |
 | CD-02 | ganz | Primärfarbwechsel wirkt auf alle nicht überschriebenen Elemente (Unit) |
 | CD-03 | teilweise | Vorlagen Titel und Inhalt mit Platzhaltern; Kapiteltrenner und Timeline-Vorlage fehlen |
@@ -90,7 +90,7 @@ Aus den M-Anforderungen abgeleitet, nach Risiko geordnet:
 
 ## 4. Priorisierter Plan der nächsten Schritte
 
-1. **Autosave und Undo/Redo** (P-03, P-04, Q-04): IndexedDB-Adapter hinter `project-storage`, History auf den vorhandenen Commands, Quota-Fehler sichtbar. Entscheidet [ADR-006](adr/ADR-006-persistenz.md).
+1. ~~Autosave und Undo/Redo~~ (P-03, P-04, Q-04): umgesetzt, siehe [ADR-006](adr/ADR-006-persistenz.md). Offen: mehrere Entwürfe/Projektliste, Messung für das Referenzprojekt (Q-03).
 2. **Elementbearbeitung** (E-02, E-03, E-07, E-06): Elemente einfügen, per Zeiger und Tastatur bewegen/skalieren, Bildimport mit Alt-Text. Bibliotheksentscheidung Drag/Resize nach Spike.
 3. **Boardeditor** (B-01, B-04): Szenen ziehen, Kamera aus aktueller Ansicht als Fokuspunkt speichern, Pfad umsortieren.
 4. **Designpaket-Lebenszyklus** (CD-01, CD-05, CD-07, CD-08, A-08): dauerhafte Bibliothek, Upgrade-Vorschau mit Konflikten, `allowedFonts`/Überschreibungssperren, Schrifteinbettung (CD-10).

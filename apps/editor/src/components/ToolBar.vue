@@ -3,11 +3,12 @@ import { computed, nextTick, ref } from "vue";
 import type { EditorMode } from "../stores/project";
 import { t } from "../i18n/de";
 import { useTheme } from "../theme-state";
+import { formatTime, type AutosaveState } from "../stores/project";
 
 const { preference: themePref, cycle: cycleTheme } = useTheme();
 const themeLabel = computed(() => t(`app.theme.${themePref.value}`));
 
-defineProps<{ mode: EditorMode; projectTitle: string; dirty: boolean }>();
+defineProps<{ mode: EditorMode; projectTitle: string; dirty: boolean; undoTitle?: string | undefined; redoTitle?: string | undefined; autosave?: AutosaveState }>();
 const emit = defineEmits<{
   new: [];
   open: [];
@@ -15,6 +16,8 @@ const emit = defineEmits<{
   sample: [];
   mode: [mode: EditorMode];
   export: [];
+  undo: [];
+  redo: [];
 }>();
 
 const root = ref<HTMLElement | null>(null);
@@ -58,6 +61,14 @@ void nextTick(() => setActive(buttons()[0]));
       <button type="button" class="btn" data-testid="save" @click="emit('save')">{{ t("app.save") }}</button>
       <button type="button" class="btn" data-testid="load-sample" @click="emit('sample')">{{ t("app.sample") }}</button>
     </div>
+    <div class="tool-group" role="group" :aria-label="t('app.group.history')">
+      <button type="button" class="btn icon-btn" :disabled="!undoTitle || mode !== 'edit'" data-testid="undo" :aria-label="undoTitle ?? t('app.undo')" :title="undoTitle ?? t('app.undo')" @click="emit('undo')">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7v6h6" /><path d="M21 17a9 9 0 0 0-15-6.7L3 13" /></svg>
+      </button>
+      <button type="button" class="btn icon-btn" :disabled="!redoTitle || mode !== 'edit'" data-testid="redo" :aria-label="redoTitle ?? t('app.redo')" :title="redoTitle ?? t('app.redo')" @click="emit('redo')">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 7v6h-6" /><path d="M3 17a9 9 0 0 1 15-6.7L21 13" /></svg>
+      </button>
+    </div>
     <div class="tool-group" role="group" :aria-label="t('app.group.view')">
       <button type="button" class="btn" :aria-pressed="mode === 'edit'" data-testid="mode-edit" @click="emit('mode', 'edit')">{{ t("app.edit") }}</button>
       <button type="button" class="btn" :aria-pressed="mode === 'preview'" data-testid="mode-preview" @click="emit('mode', 'preview')">{{ t("app.preview") }}</button>
@@ -65,6 +76,19 @@ void nextTick(() => setActive(buttons()[0]));
     <div class="tool-group" role="group" :aria-label="t('app.group.export')">
       <button type="button" class="btn primary" data-testid="export" @click="emit('export')">{{ t("app.export") }}</button>
     </div>
+    <span
+      v-if="autosave && autosave.status !== 'idle'"
+      class="autosave"
+      :class="autosave.status"
+      :role="autosave.status === 'error' ? 'alert' : 'status'"
+      :title="t('app.autosave.label')"
+      data-testid="autosave-status"
+    >
+      <template v-if="autosave.status === 'pending'">{{ t("app.autosave.pending") }}</template>
+      <template v-else-if="autosave.status === 'saving'">{{ t("app.autosave.saving") }}</template>
+      <template v-else-if="autosave.status === 'saved'">{{ t("app.autosave.saved", { time: formatTime(autosave.savedAt) }) }}</template>
+      <template v-else-if="autosave.status === 'error'">{{ t(`app.autosave.error.${autosave.reason}` as const) }}</template>
+    </span>
     <span class="project-name" data-testid="project-name">
       {{ t("app.projectTitle", { title: projectTitle }) }}<em v-if="dirty" class="dirty"> · {{ t("app.unsaved") }}</em>
     </span>

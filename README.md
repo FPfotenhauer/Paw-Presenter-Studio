@@ -32,7 +32,7 @@ Der Editor soll für Anwender ohne Programmierkenntnisse nutzbar sein und zuglei
 
 **Vertikaler Schnitt (Phase 0–1) ist lauffähig, aber kein fertiges MVP.** Der Prototyp belegt die Architektur: ein Beispielprojekt je Navigationsmodus (Folien, Scroll mit Timeline, Board), ein gemeinsamer Renderer, ein fiktives Designpaket mit blockierender Regel, Projektarchiv-Roundtrip und ein eigenständiger HTML-Export, der unter `file://` ohne Netzwerk läuft.
 
-**Noch nicht vorhanden** (Auswahl, vollständig in [docs/implementierungsplan.md](docs/implementierungsplan.md)): Autosave und Undo/Redo, Designpaket-Import/-Upgrade, visuelle Regressionstests, Leistungsmessung, WebKit-/Mobilgeräte-Tests. Es gibt noch **keinen automatischen Entwurf**: Bitte regelmäßig „Projekt speichern“ nutzen (die Oberfläche zeigt „ungespeichert“ an).
+**Noch nicht vorhanden** (Auswahl, vollständig in [docs/implementierungsplan.md](docs/implementierungsplan.md)): Designpaket-Import/-Upgrade, visuelle Regressionstests, Leistungsmessung, WebKit-/Mobilgeräte-Tests. Es gibt noch **keinen automatischen Entwurf**: Bitte regelmäßig „Projekt speichern“ nutzen (die Oberfläche zeigt „ungespeichert“ an).
 
 ## Schnellstart
 
@@ -79,7 +79,7 @@ tests/e2e/            Playwright-Tests
 
 ## Bekannte Einschränkungen
 
-- Kein Autosave, keine History, keine Drag-and-drop-Bearbeitung (siehe Status).
+- Autosave sichert nur einen Entwurf pro Browserprofil lokal (IndexedDB); „Projekt speichern“ (`.hpres`) bleibt der portable Sicherungsweg.
 - Markdown nur als sicherer Teilsatz (keine Tabellen/Bilder), siehe [ADR-007](docs/adr/ADR-007-markdown.md).
 - Der Export verwendet nur die Systemschrift; Schrifteinbettung folgt mit der Rechteprüfung (CD-10).
 - Designregeln schützen vor Versehen, sie sind keine manipulationssichere Zugriffskontrolle.
