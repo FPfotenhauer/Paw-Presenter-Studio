@@ -37,6 +37,12 @@ export type Command =
       patch: { shape?: ShapeKind; fillToken?: string | null; strokeToken?: string | null; strokeWidth?: number; alt?: string | null };
     }
   | { type: "RemoveElement"; sceneId: Id; elementId: Id }
+  /** Kopie mit neuer ID, leicht versetzt, oberste Ebene, in der Lesereihenfolge direkt hinter dem Original. */
+  | { type: "DuplicateElement"; sceneId: Id; elementId: Id }
+  /** Ändert die Stapelreihenfolge (zIndex); die Lesereihenfolge bleibt unberührt. */
+  | { type: "ReorderElement"; sceneId: Id; elementId: Id; action: ElementOrderAction }
+  /** Richtet ein Element an der Szene aus (Rand oder Mitte). */
+  | { type: "AlignElement"; sceneId: Id; elementId: Id; align: ElementAlign }
   | { type: "UpdateTimelineStation"; stationId: Id; label?: string; date?: string }
   | { type: "MoveTimelineStation"; stationId: Id; delta: -1 | 1 }
   | { type: "RemoveTimelineStation"; stationId: Id }
@@ -47,6 +53,9 @@ export type Command =
       focusPointId: Id;
       patch: { label?: string; centerX?: number; centerY?: number; zoomFactor?: number };
     };
+
+export type ElementOrderAction = "front" | "forward" | "backward" | "back";
+export type ElementAlign = "left" | "centerH" | "right" | "top" | "middleV" | "bottom";
 
 export type CommandResult =
   | { ok: true; document: PresentationDocument; createdSceneId?: Id; createdElementId?: Id }
@@ -410,6 +419,52 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
         if (fit !== undefined) el.fit = fit;
         if (decorative === true) el.decorative = true;
         else if (decorative === false) delete el.decorative;
+      }
+      break;
+    }
+    case "DuplicateElement":
+    case "ReorderElement":
+    case "AlignElement": {
+      const scene = doc.scenes.find((sc) => sc.id === command.sceneId);
+      const el = scene?.elements.find((e) => e.id === command.elementId);
+      if (!scene || !el) return fail("cmd.unknownElement", "elementId", { id: command.elementId });
+      if (command.type === "DuplicateElement") {
+        const copy = structuredClone(el);
+        copy.id = createId(`el-${el.type}`, taken);
+        taken.add(copy.id);
+        copy.rect = {
+          ...el.rect,
+          x: Math.max(0, Math.min(el.rect.x + 40, Math.max(0, doc.size.width - el.rect.width))),
+          y: Math.max(0, Math.min(el.rect.y + 40, Math.max(0, doc.size.height - el.rect.height))),
+        };
+        copy.zIndex = Math.max(...scene.elements.map((e) => e.zIndex)) + 1;
+        scene.elements.push(copy);
+        const at = scene.readingOrder.indexOf(el.id);
+        scene.readingOrder.splice(at >= 0 ? at + 1 : scene.readingOrder.length, 0, copy.id);
+        createdElementId = copy.id;
+      } else if (command.type === "ReorderElement") {
+        // Stapel normalisieren (0..n-1, Gleichstand nach Listenposition), dann das Element verschieben.
+        const stack = scene.elements.map((e, i) => ({ e, i })).sort((a, b) => a.e.zIndex - b.e.zIndex || a.i - b.i).map((x) => x.e);
+        const from = stack.indexOf(el);
+        const to = command.action === "front" ? stack.length - 1 : command.action === "back" ? 0 : Math.max(0, Math.min(stack.length - 1, from + (command.action === "forward" ? 1 : -1)));
+        if (to === from) return { ok: true, document: source };
+        stack.splice(from, 1);
+        stack.splice(to, 0, el);
+        stack.forEach((e, k) => {
+          e.zIndex = k;
+        });
+      } else {
+        const r = el.rect;
+        switch (command.align) {
+          case "left": r.x = 0; break;
+          case "centerH": r.x = Math.round((doc.size.width - r.width) / 2); break;
+          case "right": r.x = doc.size.width - r.width; break;
+          case "top": r.y = 0; break;
+          case "middleV": r.y = Math.round((doc.size.height - r.height) / 2); break;
+          case "bottom": r.y = doc.size.height - r.height; break;
+        }
+        r.x = Math.max(0, r.x);
+        r.y = Math.max(0, r.y);
       }
       break;
     }

@@ -1,5 +1,5 @@
 import { computed, ref, shallowRef } from "vue";
-import { applyCommand, createPresentation, type Command, type StartLayout } from "@pps/editor-core";
+import { applyCommand, createPresentation, type Command, type ElementAlign, type ElementOrderAction, type StartLayout } from "@pps/editor-core";
 import { blockingDiagnostics, checkDesign, createNeutralDesignPack, warningDiagnostics } from "@pps/design";
 import { createExampleDesigns, createSampleProject } from "@pps/examples";
 import { buildExport } from "@pps/export-html";
@@ -181,6 +181,18 @@ export function useProject() {
     return dispatch({ type: "AddElement", sceneId: scene.id, element: { kind } });
   }
 
+  /** Aktionen auf dem gewählten Element (Anordnen, Ausrichten, Duplizieren, Löschen). */
+  function onSelectedElement(make: (sceneId: Id, elementId: Id) => Command): boolean {
+    const scene = selectedScene.value;
+    const id = selectedElementId.value;
+    if (!scene || !id) return false;
+    return dispatch(make(scene.id, id));
+  }
+  const reorderElement = (action: ElementOrderAction): boolean => onSelectedElement((sceneId, elementId) => ({ type: "ReorderElement", sceneId, elementId, action }));
+  const alignElement = (align: ElementAlign): boolean => onSelectedElement((sceneId, elementId) => ({ type: "AlignElement", sceneId, elementId, align }));
+  const duplicateElement = (): boolean => onSelectedElement((sceneId, elementId) => ({ type: "DuplicateElement", sceneId, elementId }));
+  const deleteElement = (): boolean => onSelectedElement((sceneId, elementId) => ({ type: "RemoveElement", sceneId, elementId }));
+
   /** Fügt eine Grundform in die gewählte Szene ein. */
   function addShape(shape: ShapeKind): boolean {
     const scene = selectedScene.value;
@@ -361,6 +373,10 @@ export function useProject() {
     selectElement,
     addElement,
     addShape,
+    reorderElement,
+    alignElement,
+    duplicateElement,
+    deleteElement,
     addImageFile,
     messages,
     exportOutcome,

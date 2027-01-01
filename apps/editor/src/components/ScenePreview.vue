@@ -130,6 +130,14 @@ function buildOverlay(d: Document): HTMLElement {
         e.preventDefault();
         if (e.shiftKey) commit(element, { ...r, width: r.width + d2[0], height: r.height + d2[1] });
         else commit(element, { ...r, x: r.x + d2[0], y: r.y + d2[1] });
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        emit("command", { type: "DuplicateElement", sceneId: props.scene.id, elementId: element.id });
+      } else if ((e.ctrlKey || e.metaKey) && (e.code === "BracketRight" || e.code === "BracketLeft")) {
+        e.preventDefault();
+        const up = e.code === "BracketRight";
+        const action = e.shiftKey ? (up ? "front" : "back") : up ? "forward" : "backward";
+        emit("command", { type: "ReorderElement", sceneId: props.scene.id, elementId: element.id, action });
       } else if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         emit("command", { type: "RemoveElement", sceneId: props.scene.id, elementId: element.id });

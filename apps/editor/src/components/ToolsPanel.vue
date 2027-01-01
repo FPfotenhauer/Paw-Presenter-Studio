@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import type { ShapeKind } from "@pps/model";
+import type { ElementAlign, ElementOrderAction } from "@pps/editor-core";
 import { SHAPE_KINDS } from "@pps/model";
 import { t, type MessageKey } from "../i18n/de";
 
-defineProps<{ canInsert: boolean }>();
+defineProps<{ canInsert: boolean; hasElement: boolean }>();
 const emit = defineEmits<{
   insert: [kind: "text" | "markdown" | "image"];
   insertShape: [shape: ShapeKind];
+  order: [action: ElementOrderAction];
+  align: [align: ElementAlign];
+  duplicate: [];
+  delete: [];
 }>();
 
 /** Feather-artige Linienicons (24×24, Kontur); eine Pfadangabe je Icon. */
@@ -20,7 +25,22 @@ const ICON = {
   triangle: "M12 5l9 14H3z",
   line: "M4 20L20 4",
   arrow: "M4 20L19 5M10 5h9v9",
+  front: "M4 4h10v10H4zM10 10h10v10H10z",
+  forward: "M4 12h8v8H4zM9 4h11v11H9z",
+  backward: "M12 4h8v8h-8zM4 9h11v11H4z",
+  back: "M10 10h10v10H10zM4 4h10v10H4z",
+  left: "M4 3v18M8 7h12v4H8zM8 14h7v4H8z",
+  centerH: "M12 3v18M5 7h14v4H5zM8 14h8v4H8z",
+  right: "M20 3v18M4 7h12v4H4zM9 14h7v4H9z",
+  top: "M3 4h18M7 8v12h4V8zM14 8v7h4V8z",
+  middleV: "M3 12h18M7 5v14h4V5zM14 8v8h4V8z",
+  bottom: "M3 20h18M7 4v12h4V4zM14 9v7h4V9z",
+  duplicate: "M9 9h11v11H9zM5 15H4V4h11v1",
+  trash: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6",
 } as const;
+
+const ORDERS: ElementOrderAction[] = ["front", "forward", "backward", "back"];
+const ALIGNS: ElementAlign[] = ["left", "centerH", "right", "top", "middleV", "bottom"];
 
 const shapeKeys: Record<ShapeKind, MessageKey> = {
   rectangle: "app.shape.rectangle",
@@ -73,6 +93,52 @@ const shapeKeys: Record<ShapeKind, MessageKey> = {
         <span>{{ t(shapeKeys[shape]) }}</span>
       </button>
     </div>
+    <h3 class="tool-heading">{{ t("app.tools.group.element") }}</h3>
+    <div class="tool-grid">
+      <button type="button" class="tool" :disabled="!hasElement" data-testid="element-duplicate" :title="t('app.elementDuplicateHint')" @click="emit('duplicate')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.duplicate" /></svg>
+        <span>{{ t("app.elementDuplicate") }}</span>
+      </button>
+      <button type="button" class="tool danger" :disabled="!hasElement" data-testid="element-delete" :title="t('app.elementDelete')" @click="emit('delete')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.trash" /></svg>
+        <span>{{ t("app.elementDelete") }}</span>
+      </button>
+    </div>
+
+    <h3 class="tool-heading">{{ t("app.tools.group.order") }}</h3>
+    <div class="tool-row" role="group" :aria-label="t('app.tools.group.order')">
+      <button
+        v-for="a in ORDERS"
+        :key="a"
+        type="button"
+        class="tool icon-only"
+        :disabled="!hasElement"
+        :data-testid="`order-${a}`"
+        :title="t(`app.orderHint.${a}` as const)"
+        :aria-label="t(`app.order.${a}` as const)"
+        @click="emit('order', a)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON[a]" /></svg>
+      </button>
+    </div>
+
+    <h3 class="tool-heading">{{ t("app.tools.group.align") }}</h3>
+    <div class="tool-row" role="group" :aria-label="t('app.tools.group.align')">
+      <button
+        v-for="a in ALIGNS"
+        :key="a"
+        type="button"
+        class="tool icon-only"
+        :disabled="!hasElement"
+        :data-testid="`align-${a}`"
+        :title="t(`app.align.${a}` as const)"
+        :aria-label="t(`app.align.${a}` as const)"
+        @click="emit('align', a)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON[a]" /></svg>
+      </button>
+    </div>
+    <p v-if="canInsert && !hasElement" class="hint" data-testid="tools-need-element">{{ t("app.tools.needElement") }}</p>
     <p v-if="!canInsert" class="hint" data-testid="tools-need-scene">{{ t("app.tools.needScene") }}</p>
   </section>
 </template>

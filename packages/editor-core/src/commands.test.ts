@@ -128,6 +128,58 @@ describe("Dokument-Commands", () => {
     expect(sh.type === "shape" && (sh.fillToken === undefined || sh.fillToken in neutral.tokens)).toBe(true);
   });
 
+  it("Elemente: Ebenenreihenfolge, Ausrichten an der Szene und Duplizieren", () => {
+    let doc = base();
+    const sceneId = doc.scenes[0]!.id;
+    const add = (shape: "rectangle" | "ellipse") => {
+      const r = ok(applyCommand(doc, { type: "AddElement", sceneId, element: { kind: "shape", shape } }));
+      doc = r.document;
+      return r.createdElementId!;
+    };
+    const a = add("rectangle");
+    const b = add("ellipse");
+    const z = (id: string) => doc.scenes[0]!.elements.find((e) => e.id === id)!.zIndex;
+    const stack = () => [...doc.scenes[0]!.elements].sort((x, y) => x.zIndex - y.zIndex).map((e) => e.id);
+    expect(stack().slice(-2)).toEqual([a, b]);
+
+    doc = ok(applyCommand(doc, { type: "ReorderElement", sceneId, elementId: a, action: "front" })).document;
+    expect(stack().at(-1)).toBe(a);
+    doc = ok(applyCommand(doc, { type: "ReorderElement", sceneId, elementId: a, action: "backward" })).document;
+    expect(stack().slice(-2)).toEqual([a, b]);
+    doc = ok(applyCommand(doc, { type: "ReorderElement", sceneId, elementId: b, action: "back" })).document;
+    expect(stack()[0]).toBe(b);
+    expect(new Set(doc.scenes[0]!.elements.map((e) => e.zIndex)).size).toBe(doc.scenes[0]!.elements.length); // lückenlos, eindeutig
+    expect(z(b)).toBe(0);
+    // Schon ganz vorn/hinten: unverändert, Lesereihenfolge nie angetastet
+    const same = applyCommand(doc, { type: "ReorderElement", sceneId, elementId: b, action: "back" });
+    expect(same).toMatchObject({ ok: true, document: doc });
+    expect(doc.scenes[0]!.readingOrder.at(-1)).toBe(b);
+
+    const { width, height } = doc.size;
+    const rectOf = (id: string) => doc.scenes[0]!.elements.find((e) => e.id === id)!.rect;
+    for (const [align, check] of [
+      ["left", (r: ReturnType<typeof rectOf>) => r.x === 0],
+      ["right", (r: ReturnType<typeof rectOf>) => r.x + r.width === width],
+      ["centerH", (r: ReturnType<typeof rectOf>) => Math.abs(r.x + r.width / 2 - width / 2) <= 0.5],
+      ["top", (r: ReturnType<typeof rectOf>) => r.y === 0],
+      ["bottom", (r: ReturnType<typeof rectOf>) => r.y + r.height === height],
+      ["middleV", (r: ReturnType<typeof rectOf>) => Math.abs(r.y + r.height / 2 - height / 2) <= 0.5],
+    ] as const) {
+      doc = ok(applyCommand(doc, { type: "AlignElement", sceneId, elementId: a, align })).document;
+      expect(check(rectOf(a))).toBe(true);
+    }
+
+    const dup = ok(applyCommand(doc, { type: "DuplicateElement", sceneId, elementId: a }));
+    const copy = dup.document.scenes[0]!.elements.find((e) => e.id === dup.createdElementId)!;
+    expect(copy.id).not.toBe(a);
+    expect(copy.type).toBe("shape");
+    expect(copy.zIndex).toBe(Math.max(...doc.scenes[0]!.elements.map((e) => e.zIndex)) + 1);
+    const order = dup.document.scenes[0]!.readingOrder;
+    expect(order[order.indexOf(a) + 1]).toBe(copy.id);
+    expect(copy.rect.x).toBeLessThanOrEqual(width - copy.rect.width);
+    expect(applyCommand(doc, { type: "DuplicateElement", sceneId, elementId: "nope" }).ok).toBe(false);
+  });
+
   it("SetElementText ändert Text oder Markdown; Bildelemente werden abgelehnt", () => {
     const doc = base();
     const r = ok(applyCommand(doc, { type: "SetElementText", sceneId: "intro", elementId: "intro-title", text: "Neuer Titel" }));
