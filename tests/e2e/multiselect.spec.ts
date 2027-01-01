@@ -99,3 +99,54 @@ test("Ausrichten an der Auswahl, Verteilen (ab drei), Duplizieren und Löschen d
   await page.getByTestId("element-delete").click();
   await expect(boxes(page)).toHaveCount(3);
 });
+
+test("Gemeinsame Formatierung: Füllung, Kontur, Stärke und Größe für alle gewählten Formen; gemischte Werte", async ({ page }) => {
+  await boxes(page).nth(0).click({ position: { x: 10, y: 10 } });
+  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await boxes(page).nth(2).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await expect(page.getByTestId("selection-format")).toBeVisible();
+  // Textfelder gibt es bei reinen Formen nicht
+  await expect(page.getByTestId("fmt-role")).toHaveCount(0);
+
+  const fills = async () => page.locator(".pps-shape").evaluateAll((els) => els.map((e) => e.querySelector("rect,ellipse,polygon")?.getAttribute("fill")));
+  await page.getByTestId("fmt-fill").selectOption({ index: 3 }); // erstes Token nach „keine“ + gemischt-Eintrag entfällt
+  const f = await fills();
+  expect(new Set(f).size).toBe(1);
+  expect(f[0]).toMatch(/^#[0-9a-fA-F]{6}$/);
+
+  await page.getByTestId("fmt-stroke").selectOption({ index: 1 });
+  await page.getByTestId("fmt-stroke-width").fill("7");
+  await page.getByTestId("fmt-stroke-width").blur();
+  const widths = await page.locator(".pps-shape").evaluateAll((els) => els.map((e) => e.querySelector("rect,ellipse,polygon")?.getAttribute("stroke-width")));
+  expect(widths).toEqual(["7", "7", "7"]);
+
+  await page.getByTestId("fmt-width").fill("222");
+  await page.getByTestId("fmt-width").blur();
+  await expect(page.getByTestId("fmt-width")).toHaveValue("222");
+  const sizes = await page.locator(".edit-box.selected").evaluateAll((els) => els.map((e) => (e as HTMLElement).style.width));
+  expect(sizes).toEqual(["222px", "222px", "222px"]);
+
+  // Eine abweichende Höhe macht den Wert „gemischt“
+  await boxes(page).nth(0).click({ position: { x: 10, y: 10 } });
+  await page.getByTestId("sel-h").fill("500");
+  await page.getByTestId("sel-h").blur();
+  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await expect(page.getByTestId("fmt-height")).toHaveValue("");
+  await expect(page.getByTestId("fmt-height")).toHaveAttribute("placeholder", "gemischt");
+  await expect(page.getByTestId("no-diagnostics")).toBeVisible();
+});
+
+test("Gemeinsame Formatierung bei Text und Markdown: Textrolle und Textfarbe; Einzeltext hat Textfarbe", async ({ page }) => {
+  await page.getByTestId("insert-text").click();
+  await expect(page.getByTestId("sel-text-color")).toBeVisible();
+  await page.getByTestId("insert-markdown").click();
+  await boxes(page).nth(3).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await expect(page.getByTestId("selected-many")).toContainText("2 Elemente");
+  await page.getByTestId("fmt-role").selectOption("heading");
+  await page.getByTestId("fmt-text-color").selectOption({ index: 2 });
+  await expect(page.getByTestId("fmt-fill")).toHaveCount(0); // keine Formen gewählt
+  const colors = await page.locator(".pps-text, .pps-md").evaluateAll((els) => els.slice(-2).map((e) => (e as HTMLElement).style.color));
+  expect(colors[0]).toBeTruthy();
+  expect(colors[0]).toBe(colors[1]);
+  await expect(page.getByTestId("no-diagnostics")).toBeVisible();
+});

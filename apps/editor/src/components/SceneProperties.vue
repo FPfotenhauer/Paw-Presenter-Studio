@@ -5,6 +5,7 @@ import { SHAPE_KINDS } from "@pps/model";
 import type { Command } from "@pps/editor-core";
 import { t } from "../i18n/de";
 import ScenePlacement from "./ScenePlacement.vue";
+import SelectionFormat from "./SelectionFormat.vue";
 
 const props = defineProps<{ scene: Scene; pack: DesignPack; document: PresentationDocument; selectedElementIds?: string[] }>();
 const emit = defineEmits<{ command: [command: Command]; select: [id: string | undefined] }>();
@@ -54,6 +55,7 @@ function setRect(key: keyof Rect, event: Event): void {
       <template v-else-if="selectedIds.length > 1">
         <p data-testid="selected-many">{{ t("app.selectedMany", { count: selectedIds.length }) }}</p>
         <p class="hint">{{ t("app.selectedManyHint") }}</p>
+        <SelectionFormat :scene="scene" :pack="pack" :element-ids="selectedIds" @command="emit('command', $event)" />
         <button type="button" class="btn small" data-testid="sel-delete-all" @click="emit('command', { type: 'RemoveElements', sceneId: scene.id, elementIds: [...selectedIds] })">{{ t("app.elementDeleteMany", { count: selectedIds.length }) }}</button>
       </template>
       <template v-else-if="selected">
@@ -93,12 +95,21 @@ function setRect(key: keyof Rect, event: Event): void {
             <input type="text" :value="selected.alt ?? ''" data-testid="sel-shape-alt" @change="emit('command', { type: 'SetShapeProps', sceneId: scene.id, elementId: selected.id, patch: { alt: text($event) || null } })" />
           </label>
         </template>
-        <label v-else-if="selected.type !== 'image'" class="field">
+        <template v-else-if="selected.type !== 'image'">
+        <label class="field">
           <span>{{ t("app.elementRole") }}</span>
           <select :value="selected.style.textRole" data-testid="sel-role" @change="emit('command', { type: 'SetElementTextRole', sceneId: scene.id, elementId: selected.id, textRole: text($event) })">
             <option v-for="(_, role) in pack.textRoles" :key="role" :value="role">{{ role }}</option>
           </select>
         </label>
+        <label class="field">
+          <span>{{ t("app.textColor") }}</span>
+          <select :value="selected.style.colorToken ?? ''" data-testid="sel-text-color" @change="emit('command', { type: 'SetElementsStyle', sceneId: scene.id, elementIds: [selected.id], patch: { colorToken: text($event) || null } })">
+            <option value="">{{ t("app.textColorRole") }}</option>
+            <option v-for="tok in colorTokens" :key="tok" :value="tok">{{ tok }}</option>
+          </select>
+        </label>
+        </template>
         <template v-else>
           <label class="field">
             <span>{{ t("app.elementAlt") }}</span>

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createSampleProject } from "@pps/examples";
 import { createNeutralDesignPack } from "@pps/design";
 import type { BoardNavigation, ScrollNavigation } from "@pps/model";
-import { applyCommand } from "./commands";
+import { applyCommand, type ElementStylePatch } from "./commands";
 
 const base = () => createSampleProject().document;
 
@@ -240,6 +240,43 @@ describe("Dokument-Commands", () => {
     expect(del.document.scenes[0]!.elements.some((e) => e.id === a || e.id === b)).toBe(false);
     expect(del.document.scenes[0]!.readingOrder.includes(a)).toBe(false);
     expect(applyCommand(doc, { type: "RemoveElements", sceneId, elementIds: [] }).ok).toBe(false);
+  });
+
+  it("SetElementsStyle: gemeinsame Formatierung wirkt je Elementtyp, prüft Token und lehnt Wirkungsloses ab", () => {
+    const doc = base();
+    const scene = doc.scenes[0]!;
+    const text = scene.elements.find((e) => e.type === "text")!;
+    const md = ok(applyCommand(doc, { type: "AddElement", sceneId: scene.id, element: { kind: "markdown" } }));
+    const sh1 = ok(applyCommand(md.document, { type: "AddElement", sceneId: scene.id, element: { kind: "shape", shape: "rectangle" } }));
+    const sh2 = ok(applyCommand(sh1.document, { type: "AddElement", sceneId: scene.id, element: { kind: "shape", shape: "arrow" } }));
+    const image = scene.elements.find((e) => e.type === "image");
+    const ids = [text.id, md.createdElementId!, sh1.createdElementId!, sh2.createdElementId!, ...(image ? [image.id] : [])];
+    const sceneId = scene.id;
+    const apply = (patch: ElementStylePatch) =>
+      applyCommand(sh2.document, { type: "SetElementsStyle", sceneId, elementIds: ids, patch });
+    const get = (d: ReturnType<typeof base>, id: string) => d.scenes[0]!.elements.find((e) => e.id === id)!;
+
+    const styled = ok(apply({ textRole: "heading", colorToken: "color.accent", fillToken: "color.text", strokeToken: "color.text", strokeWidth: 5, fit: "cover", width: 333 })).document;
+    expect(get(styled, text.id)).toMatchObject({ style: { textRole: "heading", colorToken: "color.accent" } });
+    expect(get(styled, md.createdElementId!)).toMatchObject({ style: { textRole: "heading", colorToken: "color.accent" } });
+    expect(get(styled, sh1.createdElementId!)).toMatchObject({ fillToken: "color.text", strokeToken: "color.text", strokeWidth: 5 });
+    // Linien/Pfeile bekommen keine Füllung, aber Kontur
+    const arrow = get(styled, sh2.createdElementId!);
+    expect(arrow).toMatchObject({ strokeToken: "color.text", strokeWidth: 5 });
+    expect(arrow.type === "shape" && arrow.fillToken).toBeFalsy();
+    if (image) expect(get(styled, image.id)).toMatchObject({ fit: "cover" });
+    for (const id of ids) expect(get(styled, id).rect.width).toBe(333);
+
+    // null entfernt optionale Tokens
+    const cleared = ok(applyCommand(styled, { type: "SetElementsStyle", sceneId, elementIds: ids, patch: { colorToken: null, fillToken: null } })).document;
+    expect("colorToken" in (get(cleared, text.id) as { style: object }).style).toBe(false);
+    expect("fillToken" in get(cleared, sh1.createdElementId!)).toBe(false);
+
+    expect(apply({ textRole: "gibtEsNicht" }).ok).toBe(false);
+    expect(apply({ fillToken: "color.nope" }).ok).toBe(false);
+    // Nur Text gewählt, aber Formwert gesetzt: nichts zu formatieren
+    expect(applyCommand(doc, { type: "SetElementsStyle", sceneId, elementIds: [text.id], patch: { fillToken: "color.text" } }).ok).toBe(false);
+    expect(applyCommand(doc, { type: "SetElementsStyle", sceneId, elementIds: [], patch: { width: 100 } }).ok).toBe(false);
   });
 
   it("SetElementText ändert Text oder Markdown; Bildelemente werden abgelehnt", () => {

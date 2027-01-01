@@ -40,6 +40,7 @@ export type Command =
   /** Setzt mehrere Rechtecke in einem Schritt (Gruppenverschieben/-skalieren). */
   | { type: "SetElementRects"; sceneId: Id; rects: { elementId: Id; rect: Rect }[] }
   | { type: "RemoveElements"; sceneId: Id; elementIds: Id[] }
+  | { type: "SetElementsStyle"; sceneId: Id; elementIds: Id[]; patch: ElementStylePatch }
   /** Kopien mit neuen IDs, leicht versetzt, oberste Ebenen, in der Lesereihenfolge hinter dem jeweiligen Original. */
   | { type: "DuplicateElements"; sceneId: Id; elementIds: Id[] }
   /** Ändert die Stapelreihenfolge (zIndex) der Auswahl; relative Reihenfolge bleibt, die Lesereihenfolge bleibt unberührt. */
@@ -58,6 +59,22 @@ export type Command =
       focusPointId: Id;
       patch: { label?: string; centerX?: number; centerY?: number; zoomFactor?: number };
     };
+
+/**
+ * Gemeinsame Formatierung: jede Eigenschaft wirkt nur auf die Elemente, für die sie gilt
+ * (Text/Markdown, Formen, Bilder); `null` entfernt eine optionale Token-Angabe.
+ */
+export interface ElementStylePatch {
+  textRole?: string;
+  colorToken?: string | null;
+  fillToken?: string | null;
+  strokeToken?: string | null;
+  strokeWidth?: number;
+  fit?: "contain" | "cover";
+  /** Größe gilt für alle Elementtypen. */
+  width?: number;
+  height?: number;
+}
 
 export type ElementOrderAction = "front" | "forward" | "backward" | "back";
 export type ElementAlign = "left" | "centerH" | "right" | "top" | "middleV" | "bottom";
@@ -429,6 +446,7 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
       break;
     }
     case "SetElementRects":
+    case "SetElementsStyle":
     case "RemoveElements":
     case "DuplicateElements":
     case "ReorderElements":
@@ -447,6 +465,38 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
           const el = picked.find((e) => e.id === elementId);
           if (el) el.rect = { ...rect };
         }
+      } else if (command.type === "SetElementsStyle") {
+        const patch = command.patch;
+        const has = (k: keyof ElementStylePatch): boolean => patch[k] !== undefined;
+        let applied = 0;
+        for (const el of picked) {
+          let hit = false;
+          if (el.type === "text" || el.type === "markdown") {
+            if (patch.textRole !== undefined) { el.style.textRole = patch.textRole; hit = true; }
+            if (patch.colorToken === null) { delete el.style.colorToken; hit = true; }
+            else if (patch.colorToken !== undefined) { el.style.colorToken = patch.colorToken; hit = true; }
+          } else if (el.type === "shape") {
+            const line = el.shape === "line" || el.shape === "arrow";
+            if (patch.fillToken !== undefined && !line) {
+              if (patch.fillToken === null) delete el.fillToken;
+              else el.fillToken = patch.fillToken;
+              hit = true;
+            }
+            if (patch.strokeToken !== undefined) {
+              if (patch.strokeToken === null) delete el.strokeToken;
+              else el.strokeToken = patch.strokeToken;
+              hit = true;
+            }
+            if (patch.strokeWidth !== undefined) { el.strokeWidth = patch.strokeWidth; hit = true; }
+          } else if (patch.fit !== undefined) {
+            el.fit = patch.fit;
+            hit = true;
+          }
+          if (has("width")) { el.rect.width = Math.max(20, Math.round(patch.width ?? el.rect.width)); hit = true; }
+          if (has("height")) { el.rect.height = Math.max(20, Math.round(patch.height ?? el.rect.height)); hit = true; }
+          if (hit) applied += 1;
+        }
+        if (applied === 0) return fail("cmd.nothingToFormat", "patch");
       } else if (command.type === "RemoveElements") {
         scene.elements = scene.elements.filter((e) => !unique.includes(e.id));
         scene.readingOrder = scene.readingOrder.filter((r) => !unique.includes(r));
