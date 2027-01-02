@@ -43,6 +43,7 @@ export function mountPlayer(root: HTMLElement, data: PlayerData, options: Player
     design: pdoc.designSnapshot.pack,
     size: pdoc.size,
     defaultBackgroundToken: pdoc.background?.token,
+    defaultBackdrop: pdoc.backdrop,
     resolveAssetUrl: (id) => data.assetUrls[id],
   };
 

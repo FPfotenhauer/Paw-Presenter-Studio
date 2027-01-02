@@ -212,3 +212,34 @@ test("manipulierte Playerdaten werden nicht ausgeführt, sondern mit Fehlermeldu
   await expect(viewer.getByRole("alert")).toContainText("kann nicht gestartet werden");
   await context.close();
 });
+
+for (const mode of ["slides", "scroll", "board"] as const) {
+  test(`Export: generierte Hintergrundbilder (${mode}) laufen offline unter file:// ohne Verstöße gegen die CSP`, async ({ page, browser }, testInfo) => {
+    await openSample(page, mode, testInfo);
+    await page.getByTestId("tab-tools").click();
+    await page.getByTestId("tool-backdrop").click();
+    await page.getByTestId("bd-target-presentation").check();
+    await page.getByTestId("bd-kind-waves").click();
+    await page.getByTestId("bd-apply").click();
+    if (mode !== "slides") {
+      await page.getByTestId("bd-target-navigation").check();
+      await page.getByTestId("bd-kind-timeline").click();
+      await page.getByTestId("bd-apply").click();
+    }
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export").click()]);
+    const file = testInfo.outputPath(`hintergrund-${mode}.html`);
+    await download.saveAs(file);
+
+    const context = await browser.newContext({ offline: true, viewport: { width: 1280, height: 720 } });
+    const viewer = await context.newPage();
+    const problems: string[] = [];
+    viewer.on("pageerror", (e) => problems.push(String(e)));
+    viewer.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
+    await viewer.goto(pathToFileURL(file).href);
+    await expect(viewer.locator(".pps-scene").first()).toHaveCSS("background-image", /data:image\/svg\+xml/);
+    if (mode === "scroll") await expect(viewer.locator(".pps-scroll")).toHaveCSS("background-image", /data:image\/svg\+xml/);
+    if (mode === "board") await expect(viewer.locator(".pps-backdrop")).toHaveCSS("background-image", /data:image\/svg\+xml/);
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+}

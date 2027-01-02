@@ -1,4 +1,5 @@
 import type {
+  Backdrop,
   AssetDescriptor,
   BoardPlacement,
   DesignPack,
@@ -16,7 +17,7 @@ import type {
   TimelineStation,
 } from "./types";
 import { isLiteralColor } from "./colors";
-import { CURRENT_SCHEMA_VERSION, PLAYER_DATA_VERSION, SHAPE_KINDS } from "./types";
+import { BACKDROP_DIRECTIONS, BACKDROP_KINDS, BACKDROP_LIMITS, CURRENT_SCHEMA_VERSION, PLAYER_DATA_VERSION, SHAPE_KINDS } from "./types";
 import { LIMITS } from "./limits";
 import {
   Collector,
@@ -156,12 +157,27 @@ function readElement(v: unknown, path: string, c: Collector, ids: Map<string, st
   return el;
 }
 
+/** Liest ein generiertes Hintergrundbild; Farbe ist Token (`color.*`) oder `#RRGGBB`. */
+function readBackdrop(v: unknown, path: string, c: Collector): Backdrop | undefined {
+  const o = readObject(v, path, c, ["kind", "color", "opacity", "size", "direction"]);
+  if (!o) return undefined;
+  const kind = readEnum(o, "kind", path, c, BACKDROP_KINDS);
+  const color = readString(o, "color", path, c, { min: 1, max: 64 });
+  const opacity = readNumber(o, "opacity", path, c, { min: BACKDROP_LIMITS.minOpacity, max: BACKDROP_LIMITS.maxOpacity });
+  const size = readNumber(o, "size", path, c, { min: BACKDROP_LIMITS.minSize, max: BACKDROP_LIMITS.maxSize });
+  const direction = o["direction"] === undefined ? undefined : readEnum(o, "direction", path, c, BACKDROP_DIRECTIONS);
+  if (color !== undefined && !isLiteralColor(color) && !color.startsWith("color.")) c.add("ref.token", `${path}.color`, { token: color });
+  if (!kind || color === undefined || opacity === undefined || size === undefined) return undefined;
+  return direction ? { kind, color, opacity, size, direction } : { kind, color, opacity, size };
+}
+
 function readScene(v: unknown, path: string, c: Collector): Scene | undefined {
   const o = readObject(v, path, c, [
     "id",
     "title",
     "layoutRef",
     "background",
+    "backdrop",
     "elements",
     "readingOrder",
   ]);
@@ -175,6 +191,7 @@ function readScene(v: unknown, path: string, c: Collector): Scene | undefined {
     const token = b && readString(b, "token", `${path}.background`, c, { min: 1, max: 64 });
     if (token) background = { token };
   }
+  const backdrop = o["backdrop"] === undefined ? undefined : readBackdrop(o["backdrop"], `${path}.backdrop`, c);
   const elements: SceneElement[] = [];
   const elementIds = new Map<string, string>();
   readArray(o, "elements", path, c, LIMITS.maxElementsPerScene)?.forEach((e, i) => {
@@ -199,6 +216,7 @@ function readScene(v: unknown, path: string, c: Collector): Scene | undefined {
   const scene: Scene = { id, title, elements, readingOrder };
   if (layoutRef) scene.layoutRef = layoutRef;
   if (background) scene.background = background;
+  if (backdrop) scene.backdrop = backdrop;
   return scene;
 }
 
@@ -233,7 +251,7 @@ function readNavigation(
     return { mode: "slides", instances: readInstances(o, path, c, ids) };
   }
   if (mode === "scroll") {
-    const o = readObject(v, path, c, ["mode", "axis", "instances", "timeline"]);
+    const o = readObject(v, path, c, ["mode", "axis", "instances", "timeline", "backdrop"]);
     if (!o) return undefined;
     readEnum(o, "axis", path, c, ["vertical"] as const);
     const instances = readInstances(o, path, c, ids);
@@ -261,10 +279,12 @@ function readNavigation(
     }
     const nav: ScrollNavigation = { mode: "scroll", axis: "vertical", instances };
     if (timeline) nav.timeline = timeline;
+    const sb = o["backdrop"] === undefined ? undefined : readBackdrop(o["backdrop"], `${path}.backdrop`, c);
+    if (sb) nav.backdrop = sb;
     return nav;
   }
   if (mode === "board") {
-    const o = readObject(v, path, c, ["mode", "placements", "focusPoints", "path"]);
+    const o = readObject(v, path, c, ["mode", "placements", "focusPoints", "path", "backdrop"]);
     if (!o) return undefined;
     const world = { min: -LIMITS.maxWorldCoordinate, max: LIMITS.maxWorldCoordinate };
     const placements: BoardPlacement[] = [];
@@ -305,10 +325,15 @@ function readNavigation(
       if (typeof r === "string") path_.push(r);
       else c.add("model.notString", `${path}.path[${i}]`);
     });
-    return { mode: "board", placements, focusPoints, path: path_ };
+    const bb = o["backdrop"] === undefined ? undefined : readBackdrop(o["backdrop"], `${path}.backdrop`, c);
+    return bb ? { mode: "board", placements, focusPoints, path: path_, backdrop: bb } : { mode: "board", placements, focusPoints, path: path_ };
   }
   c.add("model.badEnum", `${path}.mode`, { allowed: "slides, scroll, board" });
   return undefined;
+}
+
+function checkBackdropColor(b: Backdrop, path: string, tokens: Record<string, string | number>, c: Collector, sceneId?: string): void {
+  if (!isLiteralColor(b.color) && typeof tokens[b.color] !== "string") c.add("ref.token", `${path}.color`, { token: b.color }, sceneId ? { sceneId } : undefined);
 }
 
 /** Referenzprüfung nach strukturell erfolgreichem Lesen. */
@@ -339,6 +364,7 @@ function checkReferences(doc: PresentationDocument, c: Collector): void {
     if (scene.background && typeof tokens[scene.background.token] !== "string") {
       c.add("ref.token", `${sp}.background.token`, { token: scene.background.token }, { sceneId: scene.id });
     }
+    if (scene.backdrop) checkBackdropColor(scene.backdrop, `${sp}.backdrop`, tokens, c, scene.id);
     scene.elements.forEach((el, ei) => {
       const ep = `${sp}.elements[${ei}]`;
       if (el.type === "image") {
@@ -364,6 +390,8 @@ function checkReferences(doc: PresentationDocument, c: Collector): void {
   });
   const nav = doc.navigation;
   const np = "$.navigation";
+  if (doc.backdrop) checkBackdropColor(doc.backdrop, "$.backdrop", tokens, c);
+  if (doc.navigation.mode !== "slides" && doc.navigation.backdrop) checkBackdropColor(doc.navigation.backdrop, "$.navigation.backdrop", tokens, c);
   if (doc.background && typeof tokens[doc.background.token] !== "string") {
     c.add("ref.token", "$.background.token", { token: doc.background.token });
   }
@@ -451,6 +479,7 @@ export function validateDocument(raw: unknown): Result<PresentationDocument> {
     "designSnapshot",
     "scenes",
     "background",
+    "backdrop",
     "navigation",
     "assets",
   ]);
@@ -483,6 +512,7 @@ export function validateDocument(raw: unknown): Result<PresentationDocument> {
     const token = b && readString(b, "token", "$.background", c, { min: 1, max: 64 });
     if (token) background = { token };
   }
+  const docBackdrop = o["backdrop"] === undefined ? undefined : readBackdrop(o["backdrop"], "$.backdrop", c);
   const assets: AssetDescriptor[] = [];
   readArray(o, "assets", "$", c, LIMITS.maxAssets)?.forEach((a, i) => {
     const d = readAssetDescriptor(a, `$.assets[${i}]`, c);
@@ -502,6 +532,7 @@ export function validateDocument(raw: unknown): Result<PresentationDocument> {
     assets,
   };
   if (background) doc.background = background;
+  if (docBackdrop) doc.backdrop = docBackdrop;
   if (description !== undefined) doc.description = description;
   checkReferences(doc, c);
   if (c.hasErrors) return { ok: false, diagnostics: c.items };

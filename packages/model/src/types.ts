@@ -96,12 +96,37 @@ export interface ShapeElement extends ElementBase {
 export type SceneElement = TextElement | MarkdownElement | ImageElement | ShapeElement;
 export type SceneElementType = SceneElement["type"];
 
+/** Muster generierter Hintergrundbilder (deklarativ, ohne Bilddatei; ADR-014 Nachtrag, ADR-015). */
+export const BACKDROP_KINDS = ["dots", "grid", "lines", "waves", "gradient", "timeline"] as const;
+export type BackdropKind = (typeof BACKDROP_KINDS)[number];
+export const BACKDROP_DIRECTIONS = ["horizontal", "vertical", "diagonal"] as const;
+export type BackdropDirection = (typeof BACKDROP_DIRECTIONS)[number];
+
+/**
+ * Dezentes, generiertes Hintergrundbild über der Hintergrundfarbe.
+ * `color` ist ein `color.*`-Token des Design-Snapshots oder ein Farbwert `#RRGGBB`.
+ */
+export interface Backdrop {
+  kind: BackdropKind;
+  color: string;
+  /** Deckkraft des Musters, 0,02–0,6. */
+  opacity: number;
+  /** Rastergröße bzw. Wellenlänge in Welteinheiten, 16–400. */
+  size: number;
+  /** Ausrichtung für Linien, Verlauf und Zeitleiste; fehlt sie, gilt ein sinnvoller Standard des Musters. */
+  direction?: BackdropDirection;
+}
+
+export const BACKDROP_LIMITS = { minOpacity: 0.02, maxOpacity: 0.6, minSize: 16, maxSize: 400 } as const;
+
 export interface Scene {
   id: Id;
   title: string;
   /** Referenz auf `DesignPack.templates[].id`. */
   layoutRef?: Id;
   background?: { token: string };
+  /** Generiertes Hintergrundbild dieser Szene; überschreibt das der Präsentation. */
+  backdrop?: Backdrop;
   elements: SceneElement[];
   /** Zugängliche Lesereihenfolge: Permutation aller Element-IDs (getrennt von zIndex). */
   readingOrder: Id[];
@@ -150,6 +175,8 @@ export interface ScrollNavigation {
   axis: "vertical";
   instances: SceneInstance[];
   timeline?: { stations: TimelineStation[] };
+  /** Hintergrundbild der Scroll-Seite hinter und zwischen den Szenen. */
+  backdrop?: Backdrop;
 }
 
 export interface BoardNavigation {
@@ -158,6 +185,8 @@ export interface BoardNavigation {
   focusPoints: FocusPoint[];
   /** Geordnete FocusPoint-IDs. Nie aus Koordinaten abgeleitet. */
   path: Id[];
+  /** Hintergrundbild der Boardfläche hinter den Szenen (in Weltkoordinaten, schwenkt und zoomt mit). */
+  backdrop?: Backdrop;
 }
 
 /** Wie die Szenen der Präsentation durchlaufen werden: Reihenfolge, Timeline bzw. räumliche Anordnung (ADR-012). */
@@ -267,6 +296,8 @@ export interface PresentationDocument {
   scenes: Scene[];
   /** Standard-Hintergrund (Farb-Token) für Szenen ohne eigenen Hintergrund. */
   background?: { token: string };
+  /** Standard-Hintergrundbild für Szenen ohne eigenes. */
+  backdrop?: Backdrop;
   navigation: Navigation;
   /** Projektassets. Assets des Designpakets stehen in `designSnapshot.pack.assets`. */
   assets: AssetDescriptor[];

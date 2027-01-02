@@ -1,4 +1,5 @@
 import type { ScrollNavigation } from "@pps/model";
+import { applyBackdropStyle } from "@pps/design";
 import { createSceneFrame, renderScene, type SceneFrame } from "@pps/renderer";
 import type { ControllerContext, NavigationResult, NavigationController, NavigationViewState } from "./controller";
 import type { PlayerAction } from "./keys";
@@ -72,6 +73,8 @@ export function createScrollController(ctx: ControllerContext, nav: ScrollNaviga
       container.setAttribute("role", "region");
       container.setAttribute("aria-label", `${ctx.title} – ${t("player.scrollRegion")}`);
       container.setAttribute("data-navigation-mode", "scroll");
+      // Hintergrundbild der Scroll-Seite: scrollt mit dem Inhalt.
+      applyBackdropStyle(container.style, ctx.render.design, nav.backdrop, { attachment: "local" });
 
       strip = ctx.doc.createElement("div");
       strip.classList.add("pps-scroll-strip");

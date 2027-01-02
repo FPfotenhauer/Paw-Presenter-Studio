@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import BoardProperties from "./components/BoardProperties.vue";
 import DesignPanel from "./components/DesignPanel.vue";
 import PreviewPane from "./components/PreviewPane.vue";
@@ -11,6 +11,7 @@ import TimelineEditor from "./components/TimelineEditor.vue";
 import NewPresentationDialog from "./components/NewPresentationDialog.vue";
 import ToolBar from "./components/ToolBar.vue";
 import ToolsPanel from "./components/ToolsPanel.vue";
+import BackdropPanel from "./components/BackdropPanel.vue";
 import { describeDiagnostic, t } from "./i18n/de";
 import { useProject } from "./stores/project";
 
@@ -39,6 +40,8 @@ const selectedElements = computed(() => {
   return p.selectedScene.value?.elements.filter((e) => ids.includes(e.id)) ?? [];
 });
 /** Gruppieren, wenn die Auswahl nicht schon genau eine Gruppe ist; Auflösen, wenn ein Mitglied gruppiert ist. */
+const backdropOpen = ref(false);
+watch(() => p.selectedElementIds.value.length, (n) => { if (n > 0) backdropOpen.value = false; });
 const hasSelection = computed(() => Boolean(p.selectedScene.value) && p.selectedElementIds.value.length > 0);
 const canGroup = computed(() => {
   const els = selectedElements.value;
@@ -162,10 +165,12 @@ async function onFile(event: Event): Promise<void> {
         </div>
         <div v-if="sideTab === 'tools'" id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" data-testid="panel-tools">
           <ToolsPanel
+            :backdrop-open="backdropOpen"
             :can-insert="Boolean(p.selectedScene.value)"
             :selection-count="p.selectedScene.value ? p.selectedElementIds.value.length : 0"
             :can-group="canGroup"
             :can-ungroup="canUngroup"
+            @toggle-backdrop="backdropOpen = !backdropOpen"
             @insert="onInsert"
             @insert-shape="p.addShape"
             @order="p.reorderElements"
@@ -202,7 +207,8 @@ async function onFile(event: Event): Promise<void> {
         <p v-else class="hint">{{ t("app.presentationNoScene") }}</p>
       </section>
       <aside class="right">
-        <template v-if="p.selectedScene.value">
+        <BackdropPanel v-if="backdropOpen" :document="p.document.value" :scene="p.selectedScene.value" @command="p.dispatch" @close="backdropOpen = false" />
+        <template v-else-if="p.selectedScene.value">
           <SceneProperties
             :key="`s${p.rejectedEdits.value}`"
             :scene="p.selectedScene.value"
@@ -226,7 +232,7 @@ async function onFile(event: Event): Promise<void> {
           <TimelineEditor v-if="p.document.value.navigation.mode === 'scroll'" :key="`t${p.rejectedEdits.value}`" :navigation="p.document.value.navigation" @command="p.dispatch" />
           <BoardProperties v-if="p.document.value.navigation.mode === 'board'" :key="`b${p.rejectedEdits.value}`" :navigation="p.document.value.navigation" :document="p.document.value" @command="p.dispatch" />
         </template>
-        <DesignPanel :hide-pack="hasSelection" :document="p.document.value" :diagnostics="p.diagnostics.value" />
+        <DesignPanel :hide-pack="hasSelection || backdropOpen" :document="p.document.value" :diagnostics="p.diagnostics.value" />
       </aside>
     </main>
     <PreviewPane v-else :document="p.document.value" :assets="p.assets.value" @back="p.setMode('edit')" />

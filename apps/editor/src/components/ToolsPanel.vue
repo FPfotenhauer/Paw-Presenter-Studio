@@ -5,8 +5,9 @@ import { SHAPE_KINDS } from "@pps/model";
 import { computed, ref } from "vue";
 import { t, type MessageKey } from "../i18n/de";
 
-const props = defineProps<{ canInsert: boolean; selectionCount: number; canGroup: boolean; canUngroup: boolean }>();
+const props = defineProps<{ backdropOpen?: boolean; canInsert: boolean; selectionCount: number; canGroup: boolean; canUngroup: boolean }>();
 const emit = defineEmits<{
+  toggleBackdrop: [];
   insert: [kind: "text" | "markdown" | "image"];
   insertShape: [shape: ShapeKind];
   order: [action: ElementOrderAction];
@@ -22,6 +23,7 @@ const emit = defineEmits<{
 const ICON = {
   text: "M5 6V4h14v2M12 4v16M9 20h6",
   markdown: "M3 6h18v12H3zM6 15V9l3 3 3-3v6M16 9v6M14 13l2 2 2-2",
+  backdrop: "M3 4h18v16H3zM3 10h18M3 16h18M9 4v16M15 4v16",
   image: "M3 4h18v16H3zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 16l-5-5L6 20",
   rectangle: "M4 6h16v12H4z",
   roundedRectangle: "M8 6h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4z",
@@ -87,7 +89,12 @@ const shapeKeys: Record<ShapeKind, MessageKey> = {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.image" /></svg>
         <span>{{ t("app.insertImage") }}</span>
       </button>
+      <button type="button" class="tool" :aria-pressed="backdropOpen === true" :aria-expanded="backdropOpen === true" data-testid="tool-backdrop" :title="t('app.backdrop.hint')" @click="emit('toggleBackdrop')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.backdrop" /></svg>
+        <span>{{ t("app.backdrop") }}</span>
+      </button>
     </div>
+
 
     <h3 class="tool-heading">{{ t("app.tools.group.shapes") }}</h3>
     <div class="tool-grid">

@@ -1,5 +1,5 @@
-import type { DesignPack, FixedElement, ImageElement, MarkdownElement, Scene, SceneElement, ShapeElement, Size, TextElement } from "@pps/model";
-import { findTemplate, resolveColorToken, resolveSceneBackground, resolveTextStyle } from "@pps/design";
+import type { Backdrop, DesignPack, FixedElement, ImageElement, MarkdownElement, Scene, SceneElement, ShapeElement, Size, TextElement } from "@pps/model";
+import { applyBackdropStyle, findTemplate, resolveColorToken, resolveSceneBackground, resolveTextStyle } from "@pps/design";
 import { parseMarkdown, type Block, type Inline } from "./markdown";
 
 export interface RenderContext {
@@ -9,6 +9,8 @@ export interface RenderContext {
   size: Size;
   /** Standard-Hintergrund der Präsentation für Szenen ohne eigenen Hintergrund. */
   defaultBackgroundToken?: string | undefined;
+  /** Standard-Hintergrundbild der Präsentation für Szenen ohne eigenes. */
+  defaultBackdrop?: Backdrop | undefined;
   /** Liefert die geprüfte, eingebettete URL eines Assets. */
   resolveAssetUrl(assetId: string): string | undefined;
 }
@@ -275,6 +277,7 @@ export function renderScene(ctx: RenderContext, scene: Scene): HTMLElement {
   root.style.width = `${ctx.size.width}px`;
   root.style.height = `${ctx.size.height}px`;
   root.style.backgroundColor = resolveSceneBackground(ctx.design, scene, ctx.defaultBackgroundToken);
+  applyBackdropStyle(root.style, ctx.design, scene.backdrop ?? ctx.defaultBackdrop);
 
   // DOM-Reihenfolge = zugängliche Lesereihenfolge; Ebenen laufen getrennt über z-index.
   const byId = new Map(scene.elements.map((e) => [e.id, e]));

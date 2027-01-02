@@ -229,3 +229,74 @@ test("Drehen: Drehgriff, Winkelanzeige und Eigenschaftsfeld; Größenänderung i
   expect(Math.abs(nwAfter.x - nwBefore.x)).toBeLessThan(2);
   expect(Math.abs(nwAfter.y - nwBefore.y)).toBeLessThan(2);
 });
+
+test("Werkzeug Hintergrund: Eigenschaften rechts, Änderungen erst nach „Hintergrund anwenden“; Szene, alle Szenen, entfernen", async ({ page }) => {
+  const scene = page.getByTestId("scene-preview").locator(".pps-scene");
+  await expect(scene).not.toHaveCSS("background-image", /svg/);
+  await page.getByTestId("tool-backdrop").click();
+  // Eigenschaften erscheinen in der rechten Spalte und ersetzen die Szeneneigenschaften
+  await expect(page.locator("aside.right").getByTestId("backdrop-panel")).toBeVisible();
+  await expect(page.getByTestId("scene-title")).toHaveCount(0);
+  await expect(page.getByTestId("bd-apply")).toBeDisabled();
+
+  await page.getByTestId("bd-kind-dots").click();
+  await expect(page.getByTestId("bd-dirty")).toBeVisible();
+  await expect(scene).not.toHaveCSS("background-image", /svg/); // noch nicht angewendet
+  await page.getByTestId("bd-kind-timeline").click();
+  await page.getByTestId("bd-direction").selectOption("vertical");
+  await page.getByTestId("bd-opacity").fill("30");
+  await page.getByTestId("bd-color-#FF0000").click();
+  await page.getByTestId("bd-apply").click();
+  await expect(scene).toHaveCSS("background-image", /data:image\/svg\+xml/);
+  await expect(scene).toHaveCSS("background-repeat", /repeat-y/);
+  expect(decodeURIComponent(await scene.evaluate((e) => (e as HTMLElement).style.backgroundImage))).toContain("#FF0000");
+  await expect(page.getByTestId("bd-apply")).toBeDisabled();
+  await expect(page.getByTestId("no-diagnostics")).toBeVisible();
+
+  // für alle Szenen
+  await page.getByTestId("bd-target-presentation").check();
+  await page.getByTestId("bd-kind-grid").click();
+  await page.getByTestId("bd-apply").click();
+  await page.getByTestId("mode-preview").click();
+  await expect(page.getByTestId("preview-host").locator(".pps-scene").first()).toHaveCSS("background-image", /data:image\/svg\+xml/);
+  await page.getByTestId("back-to-edit").click();
+
+  await expect(page.getByTestId("backdrop-panel")).toBeVisible(); // bleibt beim Wechsel geöffnet
+  await page.getByTestId("bd-target-presentation").check();
+  await page.getByTestId("bd-remove").click();
+  await expect(page.getByTestId("bd-none")).toBeVisible();
+
+  // Schließen zeigt wieder die Szeneneigenschaften
+  await page.getByTestId("bd-close").click();
+  await expect(page.getByTestId("scene-title")).toBeVisible();
+});
+
+test("Hintergrund für Scroll-Seite und Board erscheint im Player", async ({ page }, testInfo) => {
+  for (const mode of ["scroll", "board"] as const) {
+    const { openSample } = await import("./helpers");
+    await openSample(page, mode, testInfo);
+    await page.getByTestId("tab-tools").click();
+    await page.getByTestId("tool-backdrop").click();
+    await page.getByTestId("bd-target-navigation").check();
+    await page.getByTestId("bd-kind-timeline").click();
+    await page.getByTestId("bd-apply").click();
+    await page.getByTestId("mode-preview").click();
+    const host = page.getByTestId("preview-host");
+    if (mode === "scroll") await expect(host.locator(".pps-scroll")).toHaveCSS("background-image", /data:image\/svg\+xml/);
+    else await expect(host.locator(".pps-world .pps-backdrop")).toHaveCSS("background-image", /data:image\/svg\+xml/);
+    await page.getByTestId("back-to-edit").click();
+  }
+});
+
+test("Hintergrund-Panel: Zielauswahl in einer Zeile, kleine Vorschau", async ({ page }, testInfo) => {
+  const { openSample } = await import("./helpers");
+  await openSample(page, "scroll", testInfo);
+  await page.getByTestId("tab-tools").click();
+  await page.getByTestId("tool-backdrop").click();
+  const ys = await Promise.all(["scene", "presentation", "navigation"].map(async (t) => (await page.getByTestId(`bd-target-${t}`).boundingBox())!.y));
+  expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(4);
+  const preview = (await page.getByTestId("bd-preview").boundingBox())!;
+  expect(preview.height).toBeLessThanOrEqual(110);
+  const panel = (await page.getByTestId("backdrop-panel").boundingBox())!;
+  expect(preview.width).toBeLessThanOrEqual(panel.width);
+});

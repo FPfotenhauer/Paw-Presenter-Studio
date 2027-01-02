@@ -1,6 +1,6 @@
-import type { AssetDescriptor, BoardNavigation, DesignPack, Diagnostic, Id, NavigationMode, PresentationDocument, Rect, Scene, SceneElement, ShapeKind, Size } from "@pps/model";
+import type { AssetDescriptor, Backdrop, BoardNavigation, DesignPack, Diagnostic, Id, NavigationMode, PresentationDocument, Rect, Scene, SceneElement, ShapeKind, Size } from "@pps/model";
 import { allAssetDescriptors, createId, isLiteralColor, validateDocument } from "@pps/model";
-import { instantiateTemplate } from "@pps/design";
+import { instantiateTemplate, resolveBackdropColor } from "@pps/design";
 
 /** Typisierte Dokumentänderungen. Jede Änderung läuft durch dieselbe Validierung wie ein Import. */
 export type Command =
@@ -14,6 +14,12 @@ export type Command =
   | { type: "SetPresentationTitle"; title: string }
   | { type: "SetPresentationBackground"; token?: string }
   | { type: "SetNavigationMode"; mode: NavigationMode }
+  /** Generiertes Hintergrundbild der Präsentation (Standard für Szenen); ohne Angabe entfernt. */
+  | { type: "SetPresentationBackdrop"; backdrop?: Backdrop }
+  /** Generiertes Hintergrundbild einer Szene; ohne Angabe entfernt (es gilt dann das der Präsentation). */
+  | { type: "SetSceneBackdrop"; sceneId: Id; backdrop?: Backdrop }
+  /** Hintergrundbild der Scroll-Seite bzw. Boardfläche; nur in diesen Navigationsmodi möglich. */
+  | { type: "SetNavigationBackdrop"; backdrop?: Backdrop }
   | { type: "SetPresentationSize"; size: Size }
   /** Ersetzt den Design-Snapshot ausdrücklich durch ein anderes Paket; Referenzen werden angepasst (CD-07). */
   | { type: "ChangeDesignPack"; pack: DesignPack }
@@ -304,13 +310,40 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
       else doc.background = { token: command.token };
       break;
     }
+    case "SetPresentationBackdrop": {
+      if (command.backdrop) doc.backdrop = { ...command.backdrop };
+      else delete doc.backdrop;
+      break;
+    }
+    case "SetSceneBackdrop": {
+      const scene = doc.scenes.find((sc) => sc.id === command.sceneId);
+      if (!scene) return fail("cmd.unknownScene", "sceneId", { id: command.sceneId });
+      if (command.backdrop) scene.backdrop = { ...command.backdrop };
+      else delete scene.backdrop;
+      break;
+    }
+    case "SetNavigationBackdrop": {
+      const nav = doc.navigation;
+      if (nav.mode === "slides") return fail("cmd.noNavigationBackdrop", "navigation");
+      if (command.backdrop) nav.backdrop = { ...command.backdrop };
+      else delete nav.backdrop;
+      break;
+    }
     case "SetPresentationSize": {
       doc.size = { ...command.size };
       break;
     }
     case "ChangeDesignPack": {
       const pack = structuredClone(command.pack);
+      const oldPack = doc.designSnapshot.pack;
       doc.designSnapshot = { pack };
+      // Hintergrundfarben, die das neue Paket nicht kennt, behalten ihren bisherigen Farbwert (Aussehen bleibt erhalten).
+      const keepColor = (b: Backdrop | undefined): void => {
+        if (b && !isLiteralColor(b.color) && typeof pack.tokens[b.color] !== "string") b.color = resolveBackdropColor(oldPack, b.color);
+      };
+      keepColor(doc.backdrop);
+      if (doc.navigation.mode !== "slides") keepColor(doc.navigation.backdrop);
+      for (const sc of doc.scenes) keepColor(sc.backdrop);
       const fallbackRole = "body" in pack.textRoles ? "body" : Object.keys(pack.textRoles)[0];
       for (const scene of doc.scenes) {
         if (scene.layoutRef && !pack.templates.some((t) => t.id === scene.layoutRef)) delete scene.layoutRef;

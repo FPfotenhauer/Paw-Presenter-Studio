@@ -18,3 +18,4 @@ Format: Status, Kontext, Optionen, Entscheidung, Folgen, Anforderungs-IDs. Statu
 | [012](ADR-012-navigation-statt-abschnitten.md) | Eine Navigation pro Präsentation statt Abschnitten | Akzeptiert (Entscheidung des Projektverantwortlichen) |
 | [013](ADR-013-designpaket-archiv-und-bibliothek.md) | Designpaket-Archiv `.hdesign` und Paketbibliothek | Akzeptiert |
 | [014](ADR-014-standardfarbpalette-fuer-formen.md) | Standardfarbpalette für Formen (freie Farbwerte) | Vorläufig |
+| [015](ADR-015-generierte-hintergrundbilder.md) | Generierte Hintergrundbilder (deklarativ) | Vorläufig |

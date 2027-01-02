@@ -407,6 +407,7 @@ function draw(): void {
       design: props.document.designSnapshot.pack,
       size: props.document.size,
       defaultBackgroundToken: props.document.background?.token,
+      defaultBackdrop: props.document.backdrop,
       resolveAssetUrl: assetUrl,
     },
     props.scene,

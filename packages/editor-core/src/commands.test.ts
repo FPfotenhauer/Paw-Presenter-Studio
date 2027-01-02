@@ -476,3 +476,35 @@ describe("Drehung", () => {
     expect(validateDocument(bad).ok).toBe(false);
   });
 });
+
+describe("Hintergrundbilder", () => {
+  const bd = { kind: "dots", color: "color.primary", opacity: 0.1, size: 80 } as const;
+  it("setzt und entfernt Hintergrundbilder für Szene, Präsentation und Navigation", () => {
+    const doc = base();
+    const sceneId = doc.scenes[0]!.id;
+    const a = ok(applyCommand(doc, { type: "SetSceneBackdrop", sceneId, backdrop: bd }));
+    expect(a.document.scenes[0]!.backdrop).toEqual(bd);
+    expect(ok(applyCommand(a.document, { type: "SetSceneBackdrop", sceneId })).document.scenes[0]!.backdrop).toBeUndefined();
+    expect(ok(applyCommand(doc, { type: "SetPresentationBackdrop", backdrop: bd })).document.backdrop).toEqual(bd);
+    // Folien haben keine Fläche hinter den Szenen
+    expect(applyCommand(doc, { type: "SetNavigationBackdrop", backdrop: bd }).ok).toBe(false);
+    const scroll = ok(applyCommand(doc, { type: "SetNavigationMode", mode: "scroll" })).document;
+    const withNav = ok(applyCommand(scroll, { type: "SetNavigationBackdrop", backdrop: { ...bd, kind: "timeline", direction: "vertical" } })).document;
+    expect(withNav.navigation.mode === "scroll" && withNav.navigation.backdrop?.kind).toBe("timeline");
+    expect(validateDocument(withNav).ok).toBe(true);
+    const board = ok(applyCommand(scroll, { type: "SetNavigationMode", mode: "board" })).document;
+    expect(ok(applyCommand(board, { type: "SetNavigationBackdrop", backdrop: bd })).document.navigation.mode).toBe("board");
+  });
+
+  it("lehnt ungültige Werte ab und behält die Farbe beim Paketwechsel", () => {
+    const doc = base();
+    const sceneId = doc.scenes[0]!.id;
+    for (const bad of [{ ...bd, color: "color.gibtEsNicht" }, { ...bd, color: "red" }, { ...bd, opacity: 0.9 }, { ...bd, size: 5 }]) {
+      expect(applyCommand(doc, { type: "SetSceneBackdrop", sceneId, backdrop: bad }).ok).toBe(false);
+    }
+    const withBd = ok(applyCommand(doc, { type: "SetPresentationBackdrop", backdrop: { ...bd, color: "color.accent" } })).document;
+    const neutral = ok(applyCommand(withBd, { type: "ChangeDesignPack", pack: createNeutralDesignPack() })).document;
+    expect(neutral.backdrop?.color).toBe(String(withBd.designSnapshot.pack.tokens["color.accent"]).toUpperCase());
+    expect(validateDocument(neutral).ok).toBe(true);
+  });
+});

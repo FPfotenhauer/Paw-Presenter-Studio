@@ -14,6 +14,9 @@ const LABELS: Record<Command["type"] | "AddImage", MessageKey> = {
   SetPresentationSize: "history.SetPresentationSize",
   ChangeDesignPack: "history.ChangeDesignPack",
   SetSceneBackground: "history.SetSceneBackground",
+  SetSceneBackdrop: "history.SetBackdrop",
+  SetPresentationBackdrop: "history.SetBackdrop",
+  SetNavigationBackdrop: "history.SetBackdrop",
   SetElementText: "history.SetElementText",
   AddAsset: "history.AddAsset",
   AddElement: "history.AddElement",
@@ -49,6 +52,11 @@ export function coalesceKey(command: Command): string | undefined {
       return `rect:${command.sceneId}:${command.elementId}`;
     case "SetElementRects":
       return `rects:${command.sceneId}:${command.rects.map((r) => r.elementId).join(",")}`;
+    case "SetSceneBackdrop":
+      return `backdrop:${command.sceneId}`;
+    case "SetPresentationBackdrop":
+    case "SetNavigationBackdrop":
+      return command.type;
     case "MoveBoardPlacement":
     case "SetBoardPlacementScale":
       return `${command.type}:${command.placementId}`;

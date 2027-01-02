@@ -13,7 +13,11 @@ import {
   type BoardMoveResult,
   type BoardNavState,
 } from "./board-nav";
+import { applyBackdropStyle } from "@pps/design";
 import { worldTransform } from "./camera";
+
+/** Halbe Kantenlänge der Hintergrundfläche des Boards in Welteinheiten (deckt den gültigen Koordinatenbereich ab). */
+const BACKDROP_EXTENT = 50000;
 import type { ControllerContext, NavigationResult, NavigationController, NavigationViewState } from "./controller";
 import type { PlayerAction } from "./keys";
 import { t } from "./messages";
@@ -218,6 +222,15 @@ export function createBoardController(ctx: ControllerContext, nav: BoardNavigati
       board.setAttribute("data-navigation-mode", "board");
       world = ctx.doc.createElement("div");
       world.classList.add("pps-world");
+      if (nav.backdrop) {
+        // Hintergrundbild der Boardfläche: große Fläche in Weltkoordinaten, Musterursprung im Weltnullpunkt.
+        const layer = ctx.doc.createElement("div");
+        layer.classList.add("pps-backdrop");
+        layer.setAttribute("aria-hidden", "true");
+        layer.style.cssText = `position:absolute;left:-${BACKDROP_EXTENT}px;top:-${BACKDROP_EXTENT}px;width:${BACKDROP_EXTENT * 2}px;height:${BACKDROP_EXTENT * 2}px;pointer-events:none`;
+        applyBackdropStyle(layer.style, ctx.render.design, nav.backdrop, { position: `${BACKDROP_EXTENT}px ${BACKDROP_EXTENT}px` });
+        world.appendChild(layer);
+      }
       for (const p of nav.placements) {
         const scene = ctx.scenes.get(p.sceneId);
         if (!scene) continue;
