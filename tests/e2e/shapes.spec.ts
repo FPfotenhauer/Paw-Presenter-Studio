@@ -38,7 +38,10 @@ test("Formeigenschaften: Form, Füllung, Kontur, Stärke, Textalternative, Lösc
 
   await page.getByTestId("sel-shape").selectOption("ellipse");
   await expect(preview.locator('.pps-shape[data-shape="ellipse"] ellipse')).toHaveCount(1);
-  await expect(page.getByTestId("fmt-fill-none")).toHaveAttribute("aria-checked", "true"); // Standard: ungefüllt
+  await expect(page.getByTestId("fmt-fill-enabled")).not.toBeChecked(); // Standard: ungefüllt, Farben deaktiviert
+  await expect(page.getByTestId("fmt-fill").getByRole("radio").first()).toBeDisabled();
+  await expect(page.getByTestId("fmt-stroke-enabled")).toBeChecked();
+  await page.getByTestId("fmt-fill-enabled").check();
   await expect(page.getByTestId("design-pack")).toHaveCount(0); // keine Design-Kachel bei Elementeigenschaften
   expect(await page.getByTestId("fmt-fill").getByRole("radio").count()).toBeGreaterThan(2);
   await page.getByTestId("fmt-fill").getByRole("radio").nth(2).click();
@@ -81,11 +84,63 @@ test("Neue Formen übernehmen den Stil der zuletzt gewählten Form; Standard ohn
   const first = preview.locator('.pps-shape[data-shape="rectangle"] rect');
   await expect(first).toHaveAttribute("fill", "none");
   await expect(first).toHaveAttribute("stroke-width", "4");
+  await expect(first).toHaveAttribute("stroke", "#000000"); // Standard: schwarze Kontur
+  await expect(page.getByTestId("fmt-stroke-#000000")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("scene-title")).toHaveCount(0); // nur Elementeigenschaften
+  await page.getByTestId("fmt-fill-enabled").check();
   await page.getByTestId("fmt-fill").getByRole("radio").nth(2).click();
   await page.getByTestId("fmt-stroke-width-8").click();
   await page.getByTestId("insert-shape-ellipse").click();
   const second = preview.locator('.pps-shape[data-shape="ellipse"] ellipse');
   await expect(second).toHaveAttribute("stroke-width", "8");
   expect(await second.getAttribute("fill")).toMatch(/^#[0-9a-fA-F]{6}$/);
+});
+
+test("Standardpalette: Füllung und Kontur mit festen Farben, Export behält sie", async ({ page }) => {
+  const preview = page.getByTestId("scene-preview");
+  await page.getByTestId("insert-shape-ellipse").click();
+  await page.getByTestId("fmt-fill-enabled").check();
+  await page.getByTestId("fmt-fill-#FF0000").click();
+  await page.getByTestId("fmt-stroke-#0070C0").click();
+  const ellipse = preview.locator(".pps-shape ellipse");
+  await expect(ellipse).toHaveAttribute("fill", "#FF0000");
+  await expect(ellipse).toHaveAttribute("stroke", "#0070C0");
+  await expect(page.getByTestId("no-diagnostics")).toBeVisible();
+});
+
+test("Freier Farbwähler setzt Füllung; Designfarben erscheinen nur mit Designpaket", async ({ page }) => {
+  const preview = page.getByTestId("scene-preview");
+  await page.getByTestId("insert-shape-rectangle").click();
+  await expect(page.getByText("Designfarben")).toHaveCount(2); // Beispielpaket: Füllung und Kontur
+  await page.getByTestId("fmt-fill-enabled").check();
+  await page.getByTestId("fmt-fill-custom").fill("#12ab34");
+  await expect(preview.locator(".pps-shape rect").last()).toHaveAttribute("fill", "#12AB34");
+  await expect(page.getByTestId("no-diagnostics")).toBeVisible();
+
+  // Ohne Designpaket gibt es nur Standardfarben und den Farbwähler
+  await page.goto("/");
+  await page.getByTestId("tab-tools").click();
+  await page.getByTestId("insert-shape-rectangle").click();
+  await expect(page.getByTestId("design-pack")).toHaveCount(0);
+  await expect(page.getByText("Designfarben")).toHaveCount(0);
+  await expect(page.getByTestId("fmt-fill-#FF0000")).toBeVisible();
+  await expect(page.getByTestId("fmt-fill-custom")).toBeVisible();
+});
+
+test("Kontrollkästchen schaltet Füllung und Kontur ab und stellt die letzte Farbe wieder her", async ({ page }) => {
+  const preview = page.getByTestId("scene-preview");
+  await page.getByTestId("insert-shape-rectangle").click();
+  const rect = preview.locator(".pps-shape rect").last();
+  await page.getByTestId("fmt-fill-enabled").check();
+  await page.getByTestId("fmt-fill-#FF0000").click();
+  await expect(rect).toHaveAttribute("fill", "#FF0000");
+  await page.getByTestId("fmt-fill-enabled").uncheck();
+  await expect(rect).toHaveAttribute("fill", "none");
+  await expect(page.getByTestId("fmt-fill-#FF0000")).toBeDisabled();
+  await page.getByTestId("fmt-fill-enabled").check();
+  await expect(rect).toHaveAttribute("fill", "#FF0000");
+  await page.getByTestId("fmt-stroke-enabled").uncheck();
+  await expect(rect).toHaveAttribute("stroke", "none");
+  await page.getByTestId("fmt-stroke-enabled").check();
+  await expect(rect).toHaveAttribute("stroke", "#000000");
 });

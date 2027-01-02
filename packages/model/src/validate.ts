@@ -15,6 +15,7 @@ import type {
   ScrollNavigation,
   TimelineStation,
 } from "./types";
+import { isLiteralColor } from "./colors";
 import { CURRENT_SCHEMA_VERSION, PLAYER_DATA_VERSION, SHAPE_KINDS } from "./types";
 import { LIMITS } from "./limits";
 import {
@@ -343,7 +344,7 @@ function checkReferences(doc: PresentationDocument, c: Collector): void {
         }
       } else if (el.type === "shape") {
         for (const [key, tok] of [["fillToken", el.fillToken], ["strokeToken", el.strokeToken]] as const) {
-          if (tok !== undefined && (!tok.startsWith("color.") || typeof tokens[tok] !== "string")) {
+          if (tok !== undefined && !isLiteralColor(tok) && (!tok.startsWith("color.") || typeof tokens[tok] !== "string")) {
             c.add("ref.token", `${ep}.${key}`, { token: tok }, { sceneId: scene.id });
           }
         }

@@ -7,3 +7,4 @@ export { sniffImageMime, extensionForMime } from "./asset-sniff";
 export { allAssetDescriptors, collectUsedAssetIds, findScene, sceneModes } from "./queries";
 export { createId } from "./ids";
 export { sha256Hex, describeImageAsset, assetFileName } from "./hash";
+export { isLiteralColor, STANDARD_PALETTE } from "./colors";

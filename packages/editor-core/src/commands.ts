@@ -1,5 +1,5 @@
 import type { AssetDescriptor, BoardNavigation, DesignPack, Diagnostic, Id, NavigationMode, PresentationDocument, Rect, Scene, SceneElement, ShapeKind, Size } from "@pps/model";
-import { allAssetDescriptors, createId, validateDocument } from "@pps/model";
+import { allAssetDescriptors, createId, isLiteralColor, validateDocument } from "@pps/model";
 import { instantiateTemplate } from "@pps/design";
 
 /** Typisierte Dokumentänderungen. Jede Änderung läuft durch dieselbe Validierung wie ein Import. */
@@ -77,6 +77,8 @@ export interface ShapeStyleDefaults {
 
 /** Standardkontur neuer Formen in logischen Welteinheiten. */
 export const DEFAULT_SHAPE_STROKE_WIDTH = 4;
+/** Standardkontur neuer Formen: Schwarz aus der Standardpalette. */
+export const DEFAULT_SHAPE_STROKE_COLOR = "#000000";
 
 export interface ElementStylePatch {
   textRole?: string;
@@ -314,8 +316,8 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
         for (const el of scene.elements) {
           if (el.type === "image") continue;
           if (el.type === "shape") {
-            if (el.fillToken !== undefined && typeof pack.tokens[el.fillToken] !== "string") delete el.fillToken;
-            if (el.strokeToken !== undefined && typeof pack.tokens[el.strokeToken] !== "string") delete el.strokeToken;
+            if (el.fillToken !== undefined && !isLiteralColor(el.fillToken) && typeof pack.tokens[el.fillToken] !== "string") delete el.fillToken;
+            if (el.strokeToken !== undefined && !isLiteralColor(el.strokeToken) && typeof pack.tokens[el.strokeToken] !== "string") delete el.strokeToken;
             continue;
           }
           if (!(el.style.textRole in pack.textRoles) && fallbackRole) el.style.textRole = fallbackRole;
@@ -406,9 +408,9 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
         const colors = Object.keys(doc.designSnapshot.pack.tokens).filter((k) => k.startsWith("color."));
         const rect = command.rect ?? (isLine ? { x: 160 + offset, y: 160 + offset, width: 600, height: 40 } : { x: 160 + offset, y: 160 + offset, width: 400, height: 300 });
         const style = command.element.style;
-        const known = (token: string | null | undefined): token is string => typeof token === "string" && colors.includes(token);
-        // Standard: keine Füllung, dunkle Kontur (Textfarbe des Designs als „Schwarz“); sonst zuletzt verwendeter Stil.
-        const stroke = style?.strokeToken === null ? undefined : known(style?.strokeToken) ? style.strokeToken : (colors.includes("color.text") ? "color.text" : colors[0]);
+        const known = (token: string | null | undefined): token is string => typeof token === "string" && (isLiteralColor(token) || colors.includes(token));
+        // Standard: keine Füllung, schwarze Kontur; sonst zuletzt verwendeter Stil.
+        const stroke = style?.strokeToken === null ? undefined : known(style?.strokeToken) ? style.strokeToken : DEFAULT_SHAPE_STROKE_COLOR;
         const width = style?.strokeWidth !== undefined && style.strokeWidth >= 0 && style.strokeWidth <= 64 ? style.strokeWidth : DEFAULT_SHAPE_STROKE_WIDTH;
         element = { id, type: "shape", rect, zIndex, shape, strokeWidth: width };
         if (stroke !== undefined) element.strokeToken = stroke;

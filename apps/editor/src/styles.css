@@ -154,3 +154,13 @@ body{background:var(--bg);color:var(--text)}
 .width-btn svg{display:block;width:100%;height:100%}
 .width-btn[aria-pressed="true"]{border-color:var(--accent);outline:2px solid var(--accent)}
 .widths .width-input{width:4.5rem}
+.palette-label{flex:0 0 100%;font-size:.8rem;color:var(--muted);margin-top:.2rem}
+.palette-label{flex:0 0 100%;font-size:.8rem;color:var(--muted);margin-top:.2rem}
+.swatch.custom-color{position:relative;overflow:hidden;background:conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.swatch.custom-color input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+.swatch.custom-color:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.swatch.custom-color.active{outline:3px solid var(--accent);outline-offset:1px}
+.palette-head{display:flex;align-items:center;gap:.4rem}
+.palette-head input{width:auto;margin:0}
+.palette.disabled{opacity:.4}
+.palette.disabled .swatch{cursor:not-allowed}

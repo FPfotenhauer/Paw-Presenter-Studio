@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { DesignPack, Scene, SceneElement } from "@pps/model";
 import type { Command, ElementStylePatch } from "@pps/editor-core";
+import { NEUTRAL_PACK_ID } from "@pps/design";
 import { t } from "../i18n/de";
 import ColorPalette from "./ColorPalette.vue";
 import StrokeWidthPicker from "./StrokeWidthPicker.vue";
@@ -10,6 +11,7 @@ import StrokeWidthPicker from "./StrokeWidthPicker.vue";
 const props = defineProps<{ scene: Scene; pack: DesignPack; elementIds: string[]; hideSize?: boolean }>();
 const emit = defineEmits<{ command: [command: Command] }>();
 
+const neutralPack = computed(() => props.pack.id === NEUTRAL_PACK_ID);
 const MIXED = "__mixed__";
 const elements = computed(() => props.scene.elements.filter((e) => props.elementIds.includes(e.id)));
 const texts = computed(() => elements.value.filter((e): e is Extract<SceneElement, { type: "text" | "markdown" }> => e.type === "text" || e.type === "markdown"));
@@ -68,8 +70,8 @@ function number(e: Event): number | undefined {
     </template>
 
     <template v-if="shapes.length > 0">
-      <ColorPalette v-if="fillable.length > 0" :label="t('app.shapeFill')" :tokens="pack.tokens" :model-value="fill === MIXED ? null : fill" :none-label="t('app.shapeNone')" testid="fmt-fill" @update:model-value="(tok) => apply({ fillToken: tok || null })" />
-      <ColorPalette :label="t('app.shapeStroke')" :tokens="pack.tokens" :model-value="stroke === MIXED ? null : stroke" :none-label="t('app.shapeNone')" :hide-none="onlyLines" testid="fmt-stroke" @update:model-value="(tok) => apply({ strokeToken: tok || null })" />
+      <ColorPalette v-if="fillable.length > 0" toggle default-color="#0070C0" :label="t('app.shapeFill')" :tokens="pack.tokens" :model-value="fill === MIXED ? null : fill" :none-label="t('app.shapeNone')" standard :hide-design="neutralPack" testid="fmt-fill" @update:model-value="(tok) => apply({ fillToken: tok || null })" />
+      <ColorPalette :label="t('app.shapeStroke')" :toggle="!onlyLines" default-color="#000000" :tokens="pack.tokens" :model-value="stroke === MIXED ? null : stroke" :none-label="t('app.shapeNone')" :hide-none="onlyLines" standard :hide-design="neutralPack" testid="fmt-stroke" @update:model-value="(tok) => apply({ strokeToken: tok || null })" />
       <StrokeWidthPicker :label="t('app.shapeStrokeWidth')" :model-value="strokeWidth === MIXED ? null : strokeWidth" :allow-zero="!onlyLines" testid="fmt-stroke-width" @update:model-value="(w) => apply({ strokeWidth: w })" />
     </template>
 

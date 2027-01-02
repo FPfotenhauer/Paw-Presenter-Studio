@@ -109,7 +109,8 @@ test("Gemeinsame Formatierung: Füllung, Kontur, Stärke und Größe für alle g
   await expect(page.getByTestId("fmt-role")).toHaveCount(0);
 
   const fills = async () => page.locator(".pps-shape").evaluateAll((els) => els.map((e) => e.querySelector("rect,ellipse,polygon")?.getAttribute("fill")));
-  await page.getByTestId("fmt-fill").getByRole("radio").nth(1).click(); // erstes Token nach „keine“
+  await page.getByTestId("fmt-fill-enabled").check(); // Füllung einschalten (Standard: keine)
+  await page.getByTestId("fmt-fill").getByRole("radio").nth(1).click();
   const f = await fills();
   expect(new Set(f).size).toBe(1);
   expect(f[0]).toMatch(/^#[0-9a-fA-F]{6}$/);

@@ -1,3 +1,4 @@
+import { isLiteralColor } from "@pps/model";
 import type { DesignPack, LayoutTemplate, Rect, Scene, TextStyle, TextRoleDef } from "@pps/model";
 
 /** Systemvorgaben als unterste Ebene der Auflösung (arc42 §8.4). */
@@ -20,7 +21,9 @@ export interface ResolvedTextStyle {
   lineHeight: number;
 }
 
+/** Farbverweis: Token des Pakets oder freier Standardfarbwert `#RRGGBB` (nur für Formen, ADR-014). */
 export function resolveColorToken(pack: DesignPack, token: string | undefined, fallback: string): string {
+  if (token !== undefined && isLiteralColor(token)) return token;
   const v = token === undefined ? undefined : pack.tokens[token];
   return typeof v === "string" ? v : fallback;
 }
