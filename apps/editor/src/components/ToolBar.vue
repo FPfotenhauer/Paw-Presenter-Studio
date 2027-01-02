@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from "vue";
 import type { EditorMode } from "../stores/project";
 import { t } from "../i18n/de";
+import IconButton from "./IconButton.vue";
 import { useTheme } from "../theme-state";
 import { formatTime, type AutosaveState } from "../stores/project";
 
@@ -19,6 +20,17 @@ const emit = defineEmits<{
   undo: [];
   redo: [];
 }>();
+
+/** Feather-artige Linienicons (24×24). */
+const ICON = {
+  new: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M12 18v-6", "M9 15h6"],
+  open: ["M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"],
+  save: ["M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z", "M17 21v-8H7v8", "M7 3v5h8"],
+  sample: ["M12 2l3 7h7l-5.5 4.5 2 7L12 16l-6.5 4.5 2-7L2 9h7z"],
+  edit: ["M12 20h9", "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"],
+  preview: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M10 8l6 4-6 4z"],
+  export: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M7 10l5 5 5-5", "M12 15V3"],
+} as const;
 
 const root = ref<HTMLElement | null>(null);
 
@@ -56,10 +68,10 @@ void nextTick(() => setActive(buttons()[0]));
   <div ref="root" class="toolbar" role="toolbar" :aria-label="t('app.toolbar')" data-testid="toolbar" @keydown="onKey" @focusin="onFocusIn">
     <h1 class="brand">Paw-Presenter-Studio</h1>
     <div class="tool-group" role="group" :aria-label="t('app.group.file')">
-      <button type="button" class="btn" data-testid="new" @click="emit('new')">{{ t("app.new") }}</button>
-      <button type="button" class="btn" data-testid="open" @click="emit('open')">{{ t("app.open") }}</button>
-      <button type="button" class="btn" data-testid="save" @click="emit('save')">{{ t("app.save") }}</button>
-      <button type="button" class="btn" data-testid="load-sample" @click="emit('sample')">{{ t("app.sample") }}</button>
+      <IconButton data-testid="new" :label="t('app.new')" :paths="ICON.new" @click="emit('new')" />
+      <IconButton data-testid="open" :label="t('app.open')" :paths="ICON.open" @click="emit('open')" />
+      <IconButton data-testid="save" :label="t('app.save')" :paths="ICON.save" @click="emit('save')" />
+      <IconButton data-testid="load-sample" :label="t('app.sample')" :paths="ICON.sample" @click="emit('sample')" />
     </div>
     <div class="tool-group" role="group" :aria-label="t('app.group.history')">
       <button type="button" class="btn icon-btn" :disabled="!undoTitle || mode !== 'edit'" data-testid="undo" :aria-label="undoTitle ?? t('app.undo')" :title="undoTitle ?? t('app.undo')" @click="emit('undo')">
@@ -70,11 +82,11 @@ void nextTick(() => setActive(buttons()[0]));
       </button>
     </div>
     <div class="tool-group" role="group" :aria-label="t('app.group.view')">
-      <button type="button" class="btn" :aria-pressed="mode === 'edit'" data-testid="mode-edit" @click="emit('mode', 'edit')">{{ t("app.edit") }}</button>
-      <button type="button" class="btn" :aria-pressed="mode === 'preview'" data-testid="mode-preview" @click="emit('mode', 'preview')">{{ t("app.preview") }}</button>
+      <IconButton data-testid="mode-edit" :label="t('app.edit')" :paths="ICON.edit" :pressed="mode === 'edit'" @click="emit('mode', 'edit')" />
+      <IconButton data-testid="mode-preview" :label="t('app.preview')" :paths="ICON.preview" :pressed="mode === 'preview'" @click="emit('mode', 'preview')" />
     </div>
     <div class="tool-group" role="group" :aria-label="t('app.group.export')">
-      <button type="button" class="btn primary" data-testid="export" @click="emit('export')">{{ t("app.export") }}</button>
+      <IconButton data-testid="export" primary :label="t('app.export')" :paths="ICON.export" @click="emit('export')" />
     </div>
     <span
       v-if="autosave && autosave.status !== 'idle'"

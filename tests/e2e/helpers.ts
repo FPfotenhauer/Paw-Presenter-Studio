@@ -13,5 +13,5 @@ export async function openSample(page: Page, mode: NavigationMode, testInfo: Tes
   writeFileSync(file, saved.value);
   await page.goto("/");
   await page.getByTestId("open-input").setInputFiles(file);
-  await page.getByText("Projekt geöffnet").first().waitFor();
+  await page.getByText("Präsentation geöffnet").first().waitFor();
 }

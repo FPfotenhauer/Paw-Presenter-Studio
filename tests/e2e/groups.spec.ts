@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const boxes = (page: Page) => page.locator(".edit-box");
 const selected = (page: Page) => page.locator(".edit-box.selected");
-const click = (page: Page, i: number, shift = false) => boxes(page).nth(i).click({ position: { x: 10, y: 10 }, ...(shift ? { modifiers: ["Shift" as const] } : {}) });
+const click = (page: Page, i: number, shift = false) => boxes(page).nth(i).click({ position: { x: 2, y: 50 }, ...(shift ? { modifiers: ["Shift" as const] } : {}) });
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 900 });

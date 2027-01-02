@@ -23,19 +23,19 @@ async function xOf(page: Page, i: number): Promise<number> {
 }
 
 test("Umschalt/Strg+Klick ergänzt und entfernt Elemente aus der Auswahl", async ({ page }) => {
-  await boxes(page).nth(0).click({ position: { x: 10, y: 10 } });
+  await boxes(page).nth(0).click({ position: { x: 2, y: 50 } });
   await expect(selected(page)).toHaveCount(1);
   await expect(page.getByTestId("sel-w")).toBeVisible(); // Einzelbearbeitung
-  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 2, y: 50 } });
   await expect(selected(page)).toHaveCount(2);
   await expect(page.getByTestId("selected-many")).toHaveText("2 Elemente gewählt");
   await expect(page.getByTestId("sel-w")).toHaveCount(0);
-  await boxes(page).nth(2).click({ modifiers: ["Control"], position: { x: 10, y: 10 } });
+  await boxes(page).nth(2).click({ modifiers: ["Control"], position: { x: 2, y: 50 } });
   await expect(selected(page)).toHaveCount(3);
-  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 2, y: 50 } });
   await expect(selected(page)).toHaveCount(2);
   // Klick ohne Modifier auf ein Mitglied wählt nur dieses
-  await boxes(page).nth(0).click({ position: { x: 10, y: 10 } });
+  await boxes(page).nth(0).click({ position: { x: 2, y: 50 } });
   await expect(selected(page)).toHaveCount(1);
 });
 
@@ -51,19 +51,19 @@ test("Gummiband wählt mehrere Elemente; Klick auf leere Fläche und Escape hebe
   await page.mouse.click(area.x + 3, area.y + area.height - 4);
   await expect(selected(page)).toHaveCount(0);
 
-  await boxes(page).nth(0).click({ position: { x: 10, y: 10 } });
+  await boxes(page).nth(0).click({ position: { x: 2, y: 50 } });
   await page.keyboard.press("Escape");
   await expect(selected(page)).toHaveCount(0);
 });
 
 test("Ziehen verschiebt die ganze Auswahl; Pfeiltasten ebenfalls", async ({ page }) => {
-  await boxes(page).nth(0).click({ position: { x: 10, y: 10 } });
-  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await boxes(page).nth(0).click({ position: { x: 2, y: 50 } });
+  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 2, y: 50 } });
   const before = [await xOf(page, 0), await xOf(page, 1), await xOf(page, 2)];
   const b0 = (await boxes(page).nth(0).boundingBox())!;
-  await page.mouse.move(b0.x + 10, b0.y + 10);
+  await page.mouse.move(b0.x + 2, b0.y + 50);
   await page.mouse.down();
-  await page.mouse.move(b0.x + 90, b0.y + 10, { steps: 5 });
+  await page.mouse.move(b0.x + 82, b0.y + 50, { steps: 5 });
   await page.mouse.up();
   const after = [await xOf(page, 0), await xOf(page, 1), await xOf(page, 2)];
   expect(after[0]! - before[0]!).toBeGreaterThan(40);
@@ -79,8 +79,8 @@ test("Ziehen verschiebt die ganze Auswahl; Pfeiltasten ebenfalls", async ({ page
 });
 
 test("Ausrichten an der Auswahl, Verteilen (ab drei), Duplizieren und Löschen der Gruppe", async ({ page }) => {
-  await boxes(page).nth(0).click({ position: { x: 10, y: 10 } });
-  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await boxes(page).nth(0).click({ position: { x: 2, y: 50 } });
+  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 2, y: 50 } });
   await expect(page.getByTestId("distribute-horizontal")).toBeDisabled(); // nur zwei gewählt
   await page.getByTestId("align-to").selectOption("selection");
   await page.getByTestId("align-right").click();
@@ -88,7 +88,7 @@ test("Ausrichten an der Auswahl, Verteilen (ab drei), Duplizieren und Löschen d
   const r1 = (await boxes(page).nth(1).boundingBox())!;
   expect(Math.abs(r0.x + r0.width - (r1.x + r1.width))).toBeLessThan(2);
 
-  await boxes(page).nth(2).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await boxes(page).nth(2).click({ modifiers: ["Shift"], position: { x: 2, y: 50 } });
   await expect(page.getByTestId("distribute-horizontal")).toBeEnabled();
   await page.getByTestId("distribute-horizontal").click();
   await expect(page.getByTestId("no-diagnostics")).toBeVisible();
@@ -101,9 +101,9 @@ test("Ausrichten an der Auswahl, Verteilen (ab drei), Duplizieren und Löschen d
 });
 
 test("Gemeinsame Formatierung: Füllung, Kontur, Stärke und Größe für alle gewählten Formen; gemischte Werte", async ({ page }) => {
-  await boxes(page).nth(0).click({ position: { x: 10, y: 10 } });
-  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
-  await boxes(page).nth(2).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await boxes(page).nth(0).click({ position: { x: 2, y: 50 } });
+  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 2, y: 50 } });
+  await boxes(page).nth(2).click({ modifiers: ["Shift"], position: { x: 2, y: 50 } });
   await expect(page.getByTestId("selection-format")).toBeVisible();
   // Textfelder gibt es bei reinen Formen nicht
   await expect(page.getByTestId("fmt-role")).toHaveCount(0);
@@ -128,10 +128,10 @@ test("Gemeinsame Formatierung: Füllung, Kontur, Stärke und Größe für alle g
   expect(sizes).toEqual(["222px", "222px", "222px"]);
 
   // Eine abweichende Höhe macht den Wert „gemischt“
-  await boxes(page).nth(0).click({ position: { x: 10, y: 10 } });
+  await boxes(page).nth(0).click({ position: { x: 2, y: 50 } });
   await page.getByTestId("sel-h").fill("500");
   await page.getByTestId("sel-h").blur();
-  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await boxes(page).nth(1).click({ modifiers: ["Shift"], position: { x: 2, y: 50 } });
   await expect(page.getByTestId("fmt-height")).toHaveValue("");
   await expect(page.getByTestId("fmt-height")).toHaveAttribute("placeholder", "gemischt");
   await expect(page.getByTestId("no-diagnostics")).toBeVisible();
@@ -141,7 +141,7 @@ test("Gemeinsame Formatierung bei Text und Markdown: Textrolle und Textfarbe; Ei
   await page.getByTestId("insert-text").click();
   await expect(page.getByTestId("fmt-text-color")).toBeVisible();
   await page.getByTestId("insert-markdown").click();
-  await boxes(page).nth(3).click({ modifiers: ["Shift"], position: { x: 10, y: 10 } });
+  await boxes(page).nth(3).click({ modifiers: ["Shift"], position: { x: 2, y: 50 } });
   await expect(page.getByTestId("selected-many")).toContainText("2 Elemente");
   await page.getByTestId("fmt-role").selectOption("heading");
   await page.getByTestId("fmt-text-color").getByRole("radio").nth(2).click();

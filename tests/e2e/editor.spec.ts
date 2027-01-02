@@ -87,7 +87,7 @@ test.describe("Editor", () => {
     await page.getByTestId("load-sample").click();
     await expect(page.getByTestId("scene-preview").locator(".pps-scene h1")).toHaveText("Digitale Schulverwaltung");
     await page.getByTestId("open-input").setInputFiles(file);
-    await expect(page.getByTestId("messages")).toContainText("Projekt geöffnet");
+    await expect(page.getByTestId("messages")).toContainText("Präsentation geöffnet");
     await expect(page.getByTestId("scene-preview").locator(".pps-scene h1")).toHaveText("Roundtrip-Titel");
     await expect(page.getByTestId("design-pack")).toContainText("Version 1.0.0");
   });
@@ -101,7 +101,7 @@ test.describe("Editor", () => {
     writeFileSync(traversal, zipSync({ "../evil.png": strToU8("x"), "manifest.json": strToU8("{}") }));
     for (const file of [bad, traversal]) {
       await page.getByTestId("open-input").setInputFiles(file);
-      await expect(page.getByTestId("messages")).toContainText("Projekt konnte nicht geöffnet werden");
+      await expect(page.getByTestId("messages")).toContainText("Präsentation konnte nicht geöffnet werden");
       await expect(page.getByTestId("scene-preview").locator(".pps-scene h1")).toHaveText("Bleibt erhalten");
     }
   });
@@ -114,7 +114,7 @@ test.describe("Editor", () => {
     const file = testInfo.outputPath("ohne-logo.hpres");
     writeFileSync(file, saved.value);
     await page.getByTestId("open-input").setInputFiles(file);
-    await expect(page.getByTestId("messages")).toContainText("Projekt geöffnet");
+    await expect(page.getByTestId("messages")).toContainText("Präsentation geöffnet");
     await expect(page.getByTestId("diagnostics")).toContainText("Pflichtelement");
     let downloaded = false;
     page.on("download", () => {
