@@ -51,6 +51,8 @@ function zoomStep(direction: 1 | -1): void {
   if (next !== undefined) zoom.value = next;
 }
 watch(() => p.selectedElementIds.value.length, (n) => { if (n > 0) backdropOpen.value = false; });
+// Wechsel zu Szenen oder zu einer anderen Szene zeigt wieder deren Eigenschaften statt des Hintergrundpanels.
+watch([sideTab, () => p.selectedSceneId.value], () => { backdropOpen.value = false; });
 const hasSelection = computed(() => Boolean(p.selectedScene.value) && p.selectedElementIds.value.length > 0);
 const canGroup = computed(() => {
   const els = selectedElements.value;
