@@ -3,17 +3,19 @@ import { computed } from "vue";
 import type { DesignPack, Scene, SceneElement } from "@pps/model";
 import type { Command, ElementStylePatch } from "@pps/editor-core";
 import { t } from "../i18n/de";
+import ColorPalette from "./ColorPalette.vue";
+import StrokeWidthPicker from "./StrokeWidthPicker.vue";
 
 /** Gemeinsame Formatierung der Elementauswahl: zeigt je Eigenschaft den gemeinsamen Wert oder „gemischt“. */
-const props = defineProps<{ scene: Scene; pack: DesignPack; elementIds: string[] }>();
+const props = defineProps<{ scene: Scene; pack: DesignPack; elementIds: string[]; hideSize?: boolean }>();
 const emit = defineEmits<{ command: [command: Command] }>();
 
 const MIXED = "__mixed__";
-const colorTokens = computed(() => Object.keys(props.pack.tokens).filter((k) => k.startsWith("color.")));
 const elements = computed(() => props.scene.elements.filter((e) => props.elementIds.includes(e.id)));
 const texts = computed(() => elements.value.filter((e): e is Extract<SceneElement, { type: "text" | "markdown" }> => e.type === "text" || e.type === "markdown"));
 const shapes = computed(() => elements.value.filter((e): e is Extract<SceneElement, { type: "shape" }> => e.type === "shape"));
 const fillable = computed(() => shapes.value.filter((e) => e.shape !== "line" && e.shape !== "arrow"));
+const onlyLines = computed(() => shapes.value.length > 0 && shapes.value.every((e) => e.shape === "line" || e.shape === "arrow"));
 const images = computed(() => elements.value.filter((e): e is Extract<SceneElement, { type: "image" }> => e.type === "image"));
 
 /** Gemeinsamer Wert, sonst MIXED. */
@@ -35,7 +37,6 @@ function apply(patch: ElementStylePatch): void {
   emit("command", { type: "SetElementsStyle", sceneId: props.scene.id, elementIds: [...props.elementIds], patch });
 }
 const value = (e: Event): string => (e.target as HTMLInputElement | HTMLSelectElement).value;
-const tokenOrNull = (e: Event): string | null => value(e) || null;
 function number(e: Event): number | undefined {
   const raw = value(e);
   return raw === "" || Number.isNaN(Number(raw)) ? undefined : Number(raw);
@@ -44,9 +45,7 @@ function number(e: Event): number | undefined {
 
 <template>
   <section class="format" :aria-label="t('app.format')" data-testid="selection-format">
-    <h4>{{ t("app.format") }}</h4>
-
-    <div class="grid4">
+    <div v-if="!hideSize" class="grid4">
       <label class="field">
         <span>{{ t("app.elementWidth") }}</span>
         <input type="number" step="10" min="20" :value="width === MIXED ? '' : width" :placeholder="width === MIXED ? t('app.mixed') : ''" data-testid="fmt-width" @change="(e) => { const v = number(e); if (v !== undefined) apply({ width: v }); }" />
@@ -65,37 +64,13 @@ function number(e: Event): number | undefined {
           <option v-for="(_, r) in pack.textRoles" :key="r" :value="r">{{ r }}</option>
         </select>
       </label>
-      <label class="field">
-        <span>{{ t("app.textColor") }}</span>
-        <select :value="textColor" data-testid="fmt-text-color" @change="apply({ colorToken: tokenOrNull($event) })">
-          <option v-if="textColor === MIXED" :value="MIXED" disabled>{{ t("app.mixed") }}</option>
-          <option value="">{{ t("app.textColorRole") }}</option>
-          <option v-for="tok in colorTokens" :key="tok" :value="tok">{{ tok }}</option>
-        </select>
-      </label>
+      <ColorPalette :label="t('app.textColor')" :tokens="pack.tokens" :model-value="textColor === MIXED ? null : textColor" :none-label="t('app.textColorRole')" testid="fmt-text-color" @update:model-value="(tok) => apply({ colorToken: tok || null })" />
     </template>
 
     <template v-if="shapes.length > 0">
-      <label v-if="fillable.length > 0" class="field">
-        <span>{{ t("app.shapeFill") }}</span>
-        <select :value="fill" data-testid="fmt-fill" @change="apply({ fillToken: tokenOrNull($event) })">
-          <option v-if="fill === MIXED" :value="MIXED" disabled>{{ t("app.mixed") }}</option>
-          <option value="">{{ t("app.shapeNone") }}</option>
-          <option v-for="tok in colorTokens" :key="tok" :value="tok">{{ tok }}</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>{{ t("app.shapeStroke") }}</span>
-        <select :value="stroke" data-testid="fmt-stroke" @change="apply({ strokeToken: tokenOrNull($event) })">
-          <option v-if="stroke === MIXED" :value="MIXED" disabled>{{ t("app.mixed") }}</option>
-          <option value="">{{ t("app.shapeNone") }}</option>
-          <option v-for="tok in colorTokens" :key="tok" :value="tok">{{ tok }}</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>{{ t("app.shapeStrokeWidth") }}</span>
-        <input type="number" min="0" max="64" step="1" :value="strokeWidth === MIXED ? '' : strokeWidth" :placeholder="strokeWidth === MIXED ? t('app.mixed') : ''" data-testid="fmt-stroke-width" @change="(e) => { const v = number(e); if (v !== undefined) apply({ strokeWidth: v }); }" />
-      </label>
+      <ColorPalette v-if="fillable.length > 0" :label="t('app.shapeFill')" :tokens="pack.tokens" :model-value="fill === MIXED ? null : fill" :none-label="t('app.shapeNone')" testid="fmt-fill" @update:model-value="(tok) => apply({ fillToken: tok || null })" />
+      <ColorPalette :label="t('app.shapeStroke')" :tokens="pack.tokens" :model-value="stroke === MIXED ? null : stroke" :none-label="t('app.shapeNone')" :hide-none="onlyLines" testid="fmt-stroke" @update:model-value="(tok) => apply({ strokeToken: tok || null })" />
+      <StrokeWidthPicker :label="t('app.shapeStrokeWidth')" :model-value="strokeWidth === MIXED ? null : strokeWidth" :allow-zero="!onlyLines" testid="fmt-stroke-width" @update:model-value="(w) => apply({ strokeWidth: w })" />
     </template>
 
     <label v-if="images.length > 0" class="field">

@@ -39,6 +39,7 @@ const selectedElements = computed(() => {
   return p.selectedScene.value?.elements.filter((e) => ids.includes(e.id)) ?? [];
 });
 /** Gruppieren, wenn die Auswahl nicht schon genau eine Gruppe ist; Auflösen, wenn ein Mitglied gruppiert ist. */
+const hasSelection = computed(() => Boolean(p.selectedScene.value) && p.selectedElementIds.value.length > 0);
 const canGroup = computed(() => {
   const els = selectedElements.value;
   if (els.length < 2) return false;
@@ -209,7 +210,6 @@ async function onFile(event: Event): Promise<void> {
             :document="p.document.value"
             :selected-element-ids="p.selectedElementIds.value"
             @command="p.dispatch"
-            @select="(id) => p.selectElements(id ? [id] : [])"
           />
         </template>
         <template v-else>
@@ -226,7 +226,7 @@ async function onFile(event: Event): Promise<void> {
           <TimelineEditor v-if="p.document.value.navigation.mode === 'scroll'" :key="`t${p.rejectedEdits.value}`" :navigation="p.document.value.navigation" @command="p.dispatch" />
           <BoardProperties v-if="p.document.value.navigation.mode === 'board'" :key="`b${p.rejectedEdits.value}`" :navigation="p.document.value.navigation" :document="p.document.value" @command="p.dispatch" />
         </template>
-        <DesignPanel :document="p.document.value" :diagnostics="p.diagnostics.value" />
+        <DesignPanel :hide-pack="hasSelection" :document="p.document.value" :diagnostics="p.diagnostics.value" />
       </aside>
     </main>
     <PreviewPane v-else :document="p.document.value" :assets="p.assets.value" @back="p.setMode('edit')" />

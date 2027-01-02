@@ -167,6 +167,8 @@ export const de = {
   "app.shapeStroke": "Kontur",
   "app.shapeStrokeWidth": "Konturstärke",
   "app.shapeNone": "keine",
+  "app.strokeWidthValue": "{width} Einheiten",
+  "app.position": "Position und Größe",
   "app.shapeAlt": "Textalternative (leer = dekorativ)",
   "app.elementShape": "Form: {kind}",
   "diag.cmd.duplicateAsset": "Diese Ressource ist bereits im Projekt.",

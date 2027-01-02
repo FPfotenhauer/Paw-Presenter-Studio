@@ -130,8 +130,8 @@ test.describe("Elemente einfügen und platzieren", () => {
     const scene = page.getByTestId("scene-preview");
     await expect(scene.locator("strong", { hasText: "fett" })).toBeVisible();
     await expect(scene.locator("script")).toHaveCount(0);
-    await page.getByTestId("sel-role").selectOption("caption");
-    await expect(page.getByTestId("sel-role")).toHaveValue("caption");
+    await page.getByTestId("fmt-role").selectOption("caption");
+    await expect(page.getByTestId("fmt-role")).toHaveValue("caption");
   });
 
   test("Ungültige Maße werden abgelehnt, das Feld zeigt wieder den Dokumentwert", async ({ page }) => {
@@ -151,7 +151,7 @@ test.describe("Elemente einfügen und platzieren", () => {
     await page.getByTestId("sel-alt").fill("Ein roter Punkt");
     await page.getByTestId("sel-alt").blur();
     await expect(scene.locator("img")).toHaveAttribute("alt", "Ein roter Punkt");
-    await page.getByTestId("sel-fit").selectOption("cover");
+    await page.getByTestId("fmt-fit").selectOption("cover");
 
     // dekorativ: Alt-Text wird nicht mehr verlangt
     await page.getByTestId("sel-decorative").check();

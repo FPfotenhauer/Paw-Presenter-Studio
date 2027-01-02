@@ -23,7 +23,7 @@ export type Command =
   | {
       type: "AddElement";
       sceneId: Id;
-      element: { kind: "text" | "markdown" } | { kind: "image"; assetId: Id; alt: string } | { kind: "shape"; shape: ShapeKind };
+      element: { kind: "text" | "markdown" } | { kind: "image"; assetId: Id; alt: string } | { kind: "shape"; shape: ShapeKind; style?: ShapeStyleDefaults };
       rect?: Rect;
     }
   | { type: "SetElementRect"; sceneId: Id; elementId: Id; rect: Rect }
@@ -68,6 +68,16 @@ export type Command =
  * Gemeinsame Formatierung: jede Eigenschaft wirkt nur auf die Elemente, für die sie gilt
  * (Text/Markdown, Formen, Bilder); `null` entfernt eine optionale Token-Angabe.
  */
+/** Stil einer neu eingefügten Form (zuletzt verwendete Eigenschaften); unbekannte Token werden ignoriert. */
+export interface ShapeStyleDefaults {
+  fillToken?: string | null;
+  strokeToken?: string | null;
+  strokeWidth?: number;
+}
+
+/** Standardkontur neuer Formen in logischen Welteinheiten. */
+export const DEFAULT_SHAPE_STROKE_WIDTH = 4;
+
 export interface ElementStylePatch {
   textRole?: string;
   colorToken?: string | null;
@@ -394,14 +404,15 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
         const shape = command.element.shape;
         const isLine = shape === "line" || shape === "arrow";
         const colors = Object.keys(doc.designSnapshot.pack.tokens).filter((k) => k.startsWith("color."));
-        const pick = (...prefer: string[]): string | undefined => prefer.find((k) => colors.includes(k)) ?? colors[0];
         const rect = command.rect ?? (isLine ? { x: 160 + offset, y: 160 + offset, width: 600, height: 40 } : { x: 160 + offset, y: 160 + offset, width: 400, height: 300 });
-        element = { id, type: "shape", rect, zIndex, shape, strokeWidth: isLine ? 8 : 0 };
-        const token = isLine ? pick("color.primary", "color.text") : pick("color.accent", "color.primary");
-        if (token !== undefined) {
-          if (isLine) element.strokeToken = token;
-          else element.fillToken = token;
-        }
+        const style = command.element.style;
+        const known = (token: string | null | undefined): token is string => typeof token === "string" && colors.includes(token);
+        // Standard: keine Füllung, dunkle Kontur (Textfarbe des Designs als „Schwarz“); sonst zuletzt verwendeter Stil.
+        const stroke = style?.strokeToken === null ? undefined : known(style?.strokeToken) ? style.strokeToken : (colors.includes("color.text") ? "color.text" : colors[0]);
+        const width = style?.strokeWidth !== undefined && style.strokeWidth >= 0 && style.strokeWidth <= 64 ? style.strokeWidth : DEFAULT_SHAPE_STROKE_WIDTH;
+        element = { id, type: "shape", rect, zIndex, shape, strokeWidth: width };
+        if (stroke !== undefined) element.strokeToken = stroke;
+        if (!isLine && known(style?.fillToken)) element.fillToken = style.fillToken;
       } else if (command.element.kind === "text") {
         const rect = command.rect ?? { x: 160 + offset, y: 160 + offset, width: 900, height: 160 };
         element = { id, type: "text", rect, zIndex, content: "Neuer Text", style: { textRole: "body" } };

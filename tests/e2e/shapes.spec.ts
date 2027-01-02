@@ -38,14 +38,17 @@ test("Formeigenschaften: Form, Füllung, Kontur, Stärke, Textalternative, Lösc
 
   await page.getByTestId("sel-shape").selectOption("ellipse");
   await expect(preview.locator('.pps-shape[data-shape="ellipse"] ellipse')).toHaveCount(1);
-  const fills = await page.getByTestId("sel-fill").locator("option").count();
-  expect(fills).toBeGreaterThan(2);
-  await page.getByTestId("sel-fill").selectOption({ index: 2 });
+  await expect(page.getByTestId("fmt-fill-none")).toHaveAttribute("aria-checked", "true"); // Standard: ungefüllt
+  await expect(page.getByTestId("design-pack")).toHaveCount(0); // keine Design-Kachel bei Elementeigenschaften
+  expect(await page.getByTestId("fmt-fill").getByRole("radio").count()).toBeGreaterThan(2);
+  await page.getByTestId("fmt-fill").getByRole("radio").nth(2).click();
   const fill = await preview.locator(".pps-shape ellipse").getAttribute("fill");
   expect(fill).toMatch(/^#[0-9a-fA-F]{6}$/);
-  await page.getByTestId("sel-stroke").selectOption({ index: 1 });
-  await page.getByTestId("sel-stroke-width").fill("6");
-  await page.getByTestId("sel-stroke-width").blur();
+  await page.getByTestId("fmt-stroke").getByRole("radio").nth(1).click();
+  await page.getByTestId("fmt-stroke-width-12").click();
+  await expect(preview.locator(".pps-shape ellipse")).toHaveAttribute("stroke-width", "12");
+  await page.getByTestId("fmt-stroke-width-value").fill("6");
+  await page.getByTestId("fmt-stroke-width-value").blur();
   await expect(preview.locator(".pps-shape ellipse")).toHaveAttribute("stroke-width", "6");
   await page.getByTestId("sel-shape-alt").fill("Roter Kreis");
   await page.getByTestId("sel-shape-alt").blur();
@@ -70,4 +73,19 @@ test("Formen bleiben im exportierten HTML erhalten und laufen offline unter file
   await expect(v.locator('.pps-shape[data-shape="arrow"] svg line')).toHaveCount(1);
   await expect(v.locator('.pps-shape[data-shape="triangle"] polygon')).toHaveCount(1);
   await viewer.close();
+});
+
+test("Neue Formen übernehmen den Stil der zuletzt gewählten Form; Standard ohne Füllung mit Kontur", async ({ page }) => {
+  const preview = page.getByTestId("scene-preview");
+  await page.getByTestId("insert-shape-rectangle").click();
+  const first = preview.locator('.pps-shape[data-shape="rectangle"] rect');
+  await expect(first).toHaveAttribute("fill", "none");
+  await expect(first).toHaveAttribute("stroke-width", "4");
+  await expect(page.getByTestId("scene-title")).toHaveCount(0); // nur Elementeigenschaften
+  await page.getByTestId("fmt-fill").getByRole("radio").nth(2).click();
+  await page.getByTestId("fmt-stroke-width-8").click();
+  await page.getByTestId("insert-shape-ellipse").click();
+  const second = preview.locator('.pps-shape[data-shape="ellipse"] ellipse');
+  await expect(second).toHaveAttribute("stroke-width", "8");
+  expect(await second.getAttribute("fill")).toMatch(/^#[0-9a-fA-F]{6}$/);
 });

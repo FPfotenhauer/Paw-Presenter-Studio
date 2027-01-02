@@ -1,5 +1,5 @@
 import { computed, ref, shallowRef, watch } from "vue";
-import { applyCommand, canRedo as histCanRedo, canUndo as histCanUndo, createPresentation, emptyHistory, recordChange, redo as histRedo, redoLabel as histRedoLabel, undo as histUndo, undoLabel as histUndoLabel, type Command, type HistoryState, type ElementAlign, type ElementOrderAction, type StartLayout } from "@pps/editor-core";
+import { applyCommand, canRedo as histCanRedo, canUndo as histCanUndo, createPresentation, emptyHistory, recordChange, redo as histRedo, redoLabel as histRedoLabel, undo as histUndo, undoLabel as histUndoLabel, type Command, type HistoryState, type ElementAlign, type ElementOrderAction, type ShapeStyleDefaults, type StartLayout } from "@pps/editor-core";
 import { blockingDiagnostics, checkDesign, createNeutralDesignPack, warningDiagnostics } from "@pps/design";
 import { createExampleDesigns, createSampleProject } from "@pps/examples";
 import { buildExport } from "@pps/export-html";
@@ -64,6 +64,9 @@ const lastImportedDesign = ref<number | undefined>(undefined);
 /** Ausgewähltes Element der aktuellen Szene (UI-Zustand, nicht Teil des Dokuments). */
 /** Mehrfachauswahl von Elementen der gewählten Szene (Reihenfolge = Auswahlreihenfolge). */
 const selectedElementIds = ref<Id[]>([]);
+
+/** Zuletzt gewählter bzw. bearbeiteter Formstil; neue Formen übernehmen ihn (UI-Zustand, nicht im Dokument). */
+const lastShapeStyle = ref<ShapeStyleDefaults | undefined>(undefined);
 
 /** Rückgängig/Wiederholen (P-04): reiner Editor-Zustand, nicht Teil von Dokument, Archiv oder Player. */
 interface Snapshot {
@@ -165,6 +168,24 @@ export function useProject() {
     const next = [...new Set(ids)];
     const cur = selectedElementIds.value;
     if (next.length !== cur.length || next.some((id, i) => id !== cur[i])) selectedElementIds.value = next;
+    rememberShapeStyle();
+  }
+
+  /** Merkt sich den Stil der zuletzt gewählten Form der Auswahl (auch nach Änderungen daran). */
+  function rememberShapeStyle(): void {
+    const scene = selectedScene.value;
+    if (!scene) return;
+    for (const id of [...selectedElementIds.value].reverse()) {
+      const el = scene.elements.find((e) => e.id === id);
+      if (el?.type !== "shape") continue;
+      const line = el.shape === "line" || el.shape === "arrow";
+      lastShapeStyle.value = {
+        fillToken: line ? (lastShapeStyle.value?.fillToken ?? null) : (el.fillToken ?? null),
+        strokeToken: el.strokeToken ?? null,
+        strokeWidth: el.strokeWidth,
+      };
+      return;
+    }
   }
 
   /** Zustand, den der Verlauf sichert: Dokument samt zugehöriger Medien. */
@@ -195,6 +216,7 @@ export function useProject() {
     else if (result.createdElementId) selectedElementIds.value = [result.createdElementId];
     const existing = new Set(document.value.scenes.flatMap((sc) => sc.elements.map((e) => e.id)));
     if (selectedElementIds.value.some((id) => !existing.has(id))) selectedElementIds.value = selectedElementIds.value.filter((id) => existing.has(id));
+    rememberShapeStyle();
     exportOutcome.value = undefined;
     return true;
   }
@@ -373,7 +395,7 @@ export function useProject() {
   function addShape(shape: ShapeKind): boolean {
     const scene = selectedScene.value;
     if (!scene) return false;
-    return dispatch({ type: "AddElement", sceneId: scene.id, element: { kind: "shape", shape } });
+    return dispatch({ type: "AddElement", sceneId: scene.id, element: { kind: "shape", shape, ...(lastShapeStyle.value ? { style: lastShapeStyle.value } : {}) } });
   }
 
   /** Importiert eine Bilddatei (nur Raster, Signaturprüfung) und platziert sie in der gewählten Szene (E-06). */

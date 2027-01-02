@@ -104,12 +104,23 @@ describe("Dokument-Commands", () => {
     const sceneId = doc.scenes[0]!.id;
     const rect = ok(applyCommand(doc, { type: "AddElement", sceneId, element: { kind: "shape", shape: "rectangle" } }));
     const el = rect.document.scenes[0]!.elements.find((e) => e.id === rect.createdElementId)!;
-    expect(el).toMatchObject({ type: "shape", shape: "rectangle", strokeWidth: 0 });
-    expect(el.type === "shape" && el.fillToken).toBeTruthy();
+    // Standard: keine Füllung, dunkle Kontur
+    expect(el).toMatchObject({ type: "shape", shape: "rectangle", strokeWidth: 4, strokeToken: "color.text" });
+    expect(el.type === "shape" && "fillToken" in el).toBe(false);
     const line = ok(applyCommand(doc, { type: "AddElement", sceneId, element: { kind: "shape", shape: "arrow" } }));
     const la = line.document.scenes[0]!.elements.find((e) => e.id === line.createdElementId)!;
-    expect(la).toMatchObject({ shape: "arrow", strokeWidth: 8 });
+    expect(la).toMatchObject({ shape: "arrow", strokeWidth: 4 });
     expect(la.type === "shape" && la.strokeToken).toBeTruthy();
+
+    // zuletzt verwendeter Stil; unbekannte Token fallen auf den Standard zurück
+    const styled = ok(applyCommand(doc, { type: "AddElement", sceneId, element: { kind: "shape", shape: "ellipse", style: { fillToken: "color.accent", strokeToken: "color.primary", strokeWidth: 12 } } }));
+    expect(styled.document.scenes[0]!.elements.find((e) => e.id === styled.createdElementId)).toMatchObject({ fillToken: "color.accent", strokeToken: "color.primary", strokeWidth: 12 });
+    const fallback = ok(applyCommand(doc, { type: "AddElement", sceneId, element: { kind: "shape", shape: "ellipse", style: { fillToken: "color.nope", strokeToken: "color.nope", strokeWidth: 999 } } }));
+    const fb = fallback.document.scenes[0]!.elements.find((e) => e.id === fallback.createdElementId)!;
+    expect(fb).toMatchObject({ strokeToken: "color.text", strokeWidth: 4 });
+    expect("fillToken" in fb).toBe(false);
+    const noStroke = ok(applyCommand(doc, { type: "AddElement", sceneId, element: { kind: "shape", shape: "rectangle", style: { strokeToken: null, strokeWidth: 0 } } }));
+    expect("strokeToken" in noStroke.document.scenes[0]!.elements.find((e) => e.id === noStroke.createdElementId)!).toBe(false);
 
     const id = rect.createdElementId!;
     const changed = ok(applyCommand(rect.document, { type: "SetShapeProps", sceneId, elementId: id, patch: { shape: "ellipse", strokeToken: "color.text", strokeWidth: 6, fillToken: null, alt: "Kreis" } }));
