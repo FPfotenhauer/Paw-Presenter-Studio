@@ -33,6 +33,7 @@ const stroke = computed(() => common(shapes.value.map((e) => e.strokeToken ?? ""
 const strokeWidth = computed(() => common(shapes.value.map((e) => e.strokeWidth), 0));
 const fit = computed(() => common(images.value.map((e) => e.fit), "contain"));
 const width = computed(() => common(elements.value.map((e) => e.rect.width), 0));
+const rotation = computed(() => common(elements.value.map((e) => e.rotation ?? 0), 0));
 const height = computed(() => common(elements.value.map((e) => e.rect.height), 0));
 
 function apply(patch: ElementStylePatch): void {
@@ -55,6 +56,10 @@ function number(e: Event): number | undefined {
       <label class="field">
         <span>{{ t("app.elementHeight") }}</span>
         <input type="number" step="10" min="20" :value="height === MIXED ? '' : height" :placeholder="height === MIXED ? t('app.mixed') : ''" data-testid="fmt-height" @change="(e) => { const v = number(e); if (v !== undefined) apply({ height: v }); }" />
+      </label>
+      <label class="field">
+        <span>{{ t("app.elementRotation") }}</span>
+        <input type="number" step="5" :value="rotation === MIXED ? '' : rotation" :placeholder="rotation === MIXED ? t('app.mixed') : ''" data-testid="fmt-rotation" @change="(e) => { const v = number(e); if (v !== undefined) apply({ rotation: v }); }" />
       </label>
     </div>
 

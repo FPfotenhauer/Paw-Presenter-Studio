@@ -13,12 +13,16 @@ export interface RenderContext {
   resolveAssetUrl(assetId: string): string | undefined;
 }
 
-function applyBox(el: HTMLElement, rect: { x: number; y: number; width: number; height: number }, z: number): void {
+function applyBox(el: HTMLElement, rect: { x: number; y: number; width: number; height: number }, z: number, rotation?: number): void {
   el.style.left = `${rect.x}px`;
   el.style.top = `${rect.y}px`;
   el.style.width = `${rect.width}px`;
   el.style.height = `${rect.height}px`;
   el.style.zIndex = String(z);
+  if (rotation) {
+    el.style.transformOrigin = "50% 50%";
+    el.style.transform = `rotate(${rotation}deg)`;
+  }
 }
 
 function applyText(el: HTMLElement, design: DesignPack, style: { textRole: string; colorToken?: string }): string {
@@ -234,7 +238,7 @@ export function renderElement(ctx: RenderContext, el: SceneElement): HTMLElement
       break;
     }
   }
-  applyBox(node, el.rect, el.zIndex);
+  applyBox(node, el.rect, el.zIndex, el.rotation);
   node.setAttribute("data-element-id", el.id);
   return node;
 }

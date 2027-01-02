@@ -171,6 +171,7 @@ export const de = {
   "app.paletteDesign": "Designfarben",
   "app.paletteCustom": "Eigene Farbe wählen",
   "app.paletteStandard": "Standardfarben",
+  "app.elementRotation": "Drehung (°)",
   "app.position": "Position und Größe",
   "app.shapeAlt": "Textalternative (leer = dekorativ)",
   "app.elementShape": "Form: {kind}",

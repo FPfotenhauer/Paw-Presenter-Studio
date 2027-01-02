@@ -144,3 +144,88 @@ test("Kontrollkästchen schaltet Füllung und Kontur ab und stellt die letzte Fa
   await page.getByTestId("fmt-stroke-enabled").check();
   await expect(rect).toHaveAttribute("stroke", "#000000");
 });
+
+test("Auswahlrahmen: fein und schwarz, vier Eckgriffe; Größe über die Nordwest-Ecke", async ({ page }) => {
+  await page.getByTestId("insert-shape-rectangle").click();
+  const box = page.locator(".edit-box.selected");
+  await expect(box).toHaveCSS("outline-color", "rgb(0, 0, 0)");
+  await expect(box).toHaveCSS("outline-style", "solid");
+  await expect(box.locator(".edit-handle:not(.handle-rot)")).toHaveCount(4);
+  await expect(box.locator(".handle-rot")).toHaveCount(1);
+  const id = (await box.getAttribute("data-element-id"))!;
+  const x = Number(await page.getByTestId("sel-x").inputValue());
+  const w = Number(await page.getByTestId("sel-w").inputValue());
+  const h = (await page.getByTestId(`handle-${id}-nw`).boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2 + 40, h.y + h.height / 2 + 20, { steps: 4 });
+  await page.mouse.up();
+  const x2 = Number(await page.getByTestId("sel-x").inputValue());
+  const w2 = Number(await page.getByTestId("sel-w").inputValue());
+  expect(x2).toBeGreaterThan(x);
+  expect(w2).toBeLessThan(w);
+  expect(Math.abs(x2 + w2 - (x + w))).toBeLessThanOrEqual(1); // rechte Kante bleibt fest
+
+  // nicht markiert: feine gestrichelte schwarze Linie
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.mouse.move(0, 0);
+  await expect(page.locator(`[data-testid="box-${id}"]`)).toHaveCSS("outline-style", "dashed");
+});
+
+test("Linien haben keinen Rahmen, nur zwei Anfasspunkte an den Enden", async ({ page }) => {
+  await page.getByTestId("insert-shape-line").click();
+  const box = page.locator(".edit-box.selected");
+  await expect(box).toHaveCSS("outline-style", "none");
+  await expect(box.locator(".edit-handle:not(.handle-rot)")).toHaveCount(2);
+  await expect(box.locator(".handle-rot")).toHaveCount(1);
+  const id = (await box.getAttribute("data-element-id"))!;
+  const w = Number(await page.getByTestId("sel-w").inputValue());
+  const h = (await page.getByTestId(`handle-${id}`).boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2 + 50, h.y + h.height / 2, { steps: 4 });
+  await page.mouse.up();
+  expect(Number(await page.getByTestId("sel-w").inputValue())).toBeGreaterThan(w);
+});
+
+test("Drehen: Drehgriff, Winkelanzeige und Eigenschaftsfeld; Größenänderung im gedrehten Zustand", async ({ page }) => {
+  const preview = page.getByTestId("scene-preview");
+  await page.getByTestId("insert-shape-rectangle").click();
+  const box = page.locator(".edit-box.selected");
+  const id = (await box.getAttribute("data-element-id"))!;
+  await expect(page.getByTestId("sel-rot")).toHaveValue("0");
+
+  // Ziehen des Drehgriffs: von oben (Mitte) nach rechts = 90°, mit Umschalt auf 15° gerastet
+  const b = (await box.boundingBox())!;
+  const cx = b.x + b.width / 2;
+  const cy = b.y + b.height / 2;
+  const h = (await page.getByTestId(`handle-${id}-rot`).boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.keyboard.down("Shift");
+  await page.mouse.move(cx + 200, cy + 3, { steps: 6 });
+  await expect(page.locator(".rot-badge.visible")).toHaveText("90°");
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await expect(page.getByTestId("sel-rot")).toHaveValue("90");
+  await expect(preview.locator(".pps-shape").last()).toHaveCSS("transform", /matrix/);
+
+  // Eigenschaftsfeld
+  await page.getByTestId("sel-rot").fill("-45");
+  await page.getByTestId("sel-rot").blur();
+  await expect(page.getByTestId("sel-rot")).toHaveValue("315");
+  await expect(page.getByTestId("no-diagnostics")).toBeVisible();
+
+  // Größe ändern im gedrehten Zustand: gegenüberliegende Ecke bleibt an ihrer Stelle
+  const se = page.getByTestId(`handle-${id}`);
+  const nwBefore = (await page.getByTestId(`handle-${id}-nw`).boundingBox())!;
+  const s = (await se.boundingBox())!;
+  await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(s.x + s.width / 2 + 40, s.y + s.height / 2 + 40, { steps: 4 });
+  await page.mouse.up();
+  const nwAfter = (await page.getByTestId(`handle-${id}-nw`).boundingBox())!;
+  expect(Math.abs(nwAfter.x - nwBefore.x)).toBeLessThan(2);
+  expect(Math.abs(nwAfter.y - nwBefore.y)).toBeLessThan(2);
+});

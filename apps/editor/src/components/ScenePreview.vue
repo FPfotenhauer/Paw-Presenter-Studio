@@ -37,7 +37,9 @@ function elementLabel(element: SceneElement): string {
   return t("app.elementBox", { kind: t(`app.kind.${element.type}` as const), name: name.slice(0, 40) });
 }
 
-function placeBox(box: HTMLElement, rect: Rect): void {
+function placeBox(box: HTMLElement, rect: Rect, rotation = Number(box.dataset["rotation"] ?? 0)): void {
+  box.dataset["rotation"] = String(rotation);
+  box.style.transform = rotation ? `rotate(${rotation}deg)` : "";
   box.style.left = `${rect.x}px`;
   box.style.top = `${rect.y}px`;
   box.style.width = `${rect.width}px`;
@@ -51,6 +53,54 @@ function normalize(rect: Rect): Rect {
     width: Math.max(MIN_SIZE, Math.round(rect.width)),
     height: Math.max(MIN_SIZE, Math.round(rect.height)),
   };
+}
+
+type HandleId = "nw" | "ne" | "sw" | "se" | "w" | "e";
+const ROTATE_SNAP = 15;
+const CORNER_HANDLES: HandleId[] = ["nw", "ne", "sw", "se"];
+/** Linien und Pfeile haben nur zwei Anfasspunkte an den Enden (links/rechts auf der Mittellinie). */
+const LINE_HANDLES: HandleId[] = ["w", "e"];
+
+/**
+ * Neues Rechteck nach Ziehen eines Anfasspunkts um (dx, dy) in Bildschirmrichtung.
+ * Bei gedrehten Elementen wird im Elementkoordinatensystem gerechnet; die gegenüberliegende Ecke/Kante bleibt auch in Weltkoordinaten fest.
+ */
+function resizeRect(rect: Rect, handle: HandleId, sdx: number, sdy: number, rotation = 0): Rect {
+  const rad = (rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = sdx * cos + sdy * sin;
+  const dy = -sdx * sin + sdy * cos;
+  const local = resizeLocal(rect, handle, dx, dy);
+  if (!rotation) return local;
+  const anchor = { x: handle.includes("e") ? rect.x : handle.includes("w") ? rect.x + rect.width : rect.x + rect.width / 2, y: handle.includes("s") ? rect.y : handle.includes("n") ? rect.y + rect.height : rect.y + rect.height / 2 };
+  const world = (r: Rect): { x: number; y: number } => {
+    const cx = r.x + r.width / 2;
+    const cy = r.y + r.height / 2;
+    const ax = anchor.x - cx;
+    const ay = anchor.y - cy;
+    return { x: cx + ax * cos - ay * sin, y: cy + ax * sin + ay * cos };
+  };
+  const before = world(rect);
+  const after = world(local);
+  return { ...local, x: local.x + before.x - after.x, y: local.y + before.y - after.y };
+}
+
+function resizeLocal(rect: Rect, handle: HandleId, dx: number, dy: number): Rect {
+  let { x, y, width, height } = rect;
+  if (handle.includes("e")) width = Math.max(MIN_SIZE, width + dx);
+  if (handle.includes("w")) {
+    const w = Math.max(MIN_SIZE, width - dx);
+    x += width - w;
+    width = w;
+  }
+  if (handle.includes("s")) height = Math.max(MIN_SIZE, height + dy);
+  if (handle.includes("n")) {
+    const h = Math.max(MIN_SIZE, height - dy);
+    y += height - h;
+    height = h;
+  }
+  return { x, y, width, height };
 }
 
 function commitRects(items: { id: string; rect: Rect }[]): void {
@@ -162,18 +212,48 @@ function buildOverlay(d: Document): HTMLElement {
     box.dataset["elementId"] = element.id;
     box.dataset["testid"] = `box-${element.id}`;
     box.style.zIndex = String(element.zIndex + 1);
-    placeBox(box, element.rect);
-    const handle = d.createElement("div");
-    handle.className = "edit-handle";
-    handle.dataset["testid"] = `handle-${element.id}`;
-    handle.setAttribute("aria-hidden", "true");
-    box.appendChild(handle);
+    placeBox(box, element.rect, element.rotation ?? 0);
+    const isLine = element.type === "shape" && (element.shape === "line" || element.shape === "arrow");
+    if (isLine) box.classList.add("is-line");
+    const handles = new Map<HTMLElement, HandleId>();
+    for (const id of isLine ? LINE_HANDLES : CORNER_HANDLES) {
+      const handle = d.createElement("div");
+      handle.className = `edit-handle handle-${id}`;
+      handle.dataset["testid"] = id === "se" || (isLine && id === "e") ? `handle-${element.id}` : `handle-${element.id}-${id}`;
+      handle.setAttribute("aria-hidden", "true");
+      box.appendChild(handle);
+      handles.set(handle, id);
+    }
+
+    const rotateHandle = d.createElement("div");
+    rotateHandle.className = "edit-handle handle-rot";
+    rotateHandle.dataset["testid"] = `handle-${element.id}-rot`;
+    rotateHandle.setAttribute("aria-hidden", "true");
+    box.appendChild(rotateHandle);
+    const badge = d.createElement("div");
+    badge.className = "rot-badge";
+    badge.setAttribute("aria-hidden", "true");
+    box.appendChild(badge);
+    let rotating: { cx: number; cy: number; startAngle: number; startRotation: number; current: number } | undefined;
 
     // Verschieben bewegt die ganze Auswahl; Skalieren gilt nur für das Element am Griff.
-    let drag: { mode: "move" | "resize"; startX: number; startY: number; items: { id: string; rect: Rect }[]; current: Map<string, Rect>; collapse: boolean } | undefined;
+    let drag: { mode: "move" | "resize"; handle?: HandleId; startX: number; startY: number; items: { id: string; rect: Rect }[]; current: Map<string, Rect>; collapse: boolean } | undefined;
     box.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
-      const resizing = e.target === handle;
+      if (e.target === rotateHandle) {
+        setSel([element.id]);
+        box.focus();
+        const r = box.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const startRotation = Number(box.dataset["rotation"] ?? 0);
+        rotating = { cx, cy, startAngle: Math.atan2(e.clientY - cy, e.clientX - cx), startRotation, current: startRotation };
+        box.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        return;
+      }
+      const handle = e.target instanceof HTMLElement ? handles.get(e.target) : undefined;
+      const resizing = handle !== undefined;
       if (isAdditive(e) && !resizing) {
         const wasSelected = sel.includes(element.id);
         const members = expand([element.id]);
@@ -192,11 +272,23 @@ function buildOverlay(d: Document): HTMLElement {
         const r = rectOfId(id);
         return r ? [{ id, rect: { ...r } }] : [];
       });
-      drag = { mode: resizing ? "resize" : "move", startX: e.clientX, startY: e.clientY, items, current: new Map(items.map((i) => [i.id, { ...i.rect }])), collapse };
+      drag = { mode: resizing ? "resize" : "move", ...(handle ? { handle } : {}), startX: e.clientX, startY: e.clientY, items, current: new Map(items.map((i) => [i.id, { ...i.rect }])), collapse };
       box.setPointerCapture(e.pointerId);
       e.preventDefault();
     });
     box.addEventListener("pointermove", (e) => {
+      if (rotating) {
+        const delta = ((Math.atan2(e.clientY - rotating.cy, e.clientX - rotating.cx) - rotating.startAngle) * 180) / Math.PI;
+        let next = rotating.startRotation + delta;
+        if (e.shiftKey) next = Math.round(next / ROTATE_SNAP) * ROTATE_SNAP;
+        next = Math.round((((next % 360) + 360) % 360) * 10) / 10;
+        rotating.current = next;
+        const rect = rectOfId(element.id);
+        if (rect) placeBox(box, rect, next);
+        badge.textContent = `${next}°`;
+        badge.classList.add("visible");
+        return;
+      }
       if (!drag) return;
       const dx = (e.clientX - drag.startX) / scale;
       const dy = (e.clientY - drag.startY) / scale;
@@ -204,7 +296,7 @@ function buildOverlay(d: Document): HTMLElement {
         const next =
           drag.mode === "move"
             ? { ...item.rect, x: item.rect.x + dx, y: item.rect.y + dy }
-            : { ...item.rect, width: Math.max(MIN_SIZE, item.rect.width + dx), height: Math.max(MIN_SIZE, item.rect.height + dy) };
+            : resizeRect(item.rect, drag.handle ?? "se", dx, dy, Number(boxOf(item.id)?.dataset["rotation"] ?? 0));
         drag.current.set(item.id, next);
         const b = boxOf(item.id);
         if (b) placeBox(b, next);
@@ -212,6 +304,14 @@ function buildOverlay(d: Document): HTMLElement {
       placeFrames(overlay, drag.current);
     });
     const end = (e: PointerEvent): void => {
+      if (rotating) {
+        const finished = rotating;
+        rotating = undefined;
+        badge.classList.remove("visible");
+        if (box.hasPointerCapture(e.pointerId)) box.releasePointerCapture(e.pointerId);
+        if (finished.current !== finished.startRotation) emit("command", { type: "SetElementsStyle", sceneId: props.scene.id, elementIds: [element.id], patch: { rotation: finished.current } });
+        return;
+      }
       if (!drag) return;
       const finished = drag;
       drag = undefined;
@@ -225,6 +325,12 @@ function buildOverlay(d: Document): HTMLElement {
     };
     box.addEventListener("pointerup", end);
     box.addEventListener("pointercancel", (e) => {
+      if (rotating) {
+        const rect = rectOfId(element.id);
+        if (rect) placeBox(box, rect, rotating.startRotation);
+        badge.classList.remove("visible");
+        rotating = undefined;
+      }
       if (drag) for (const i of drag.items) {
         const b = boxOf(i.id);
         if (b) placeBox(b, i.rect);

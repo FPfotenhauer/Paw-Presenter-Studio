@@ -57,7 +57,7 @@ function readElementCore(
   }
   const type = v["type"];
   if (type === "text") {
-    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "content", "style", "groupId"]);
+    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "content", "style", "groupId", "rotation"]);
     if (!o) return undefined;
     const id = readId(o, "id", path, c);
     const rect = readRect(o["rect"], `${path}.rect`, c);
@@ -73,7 +73,7 @@ function readElementCore(
     return { id, type: "text", rect, zIndex, content, style };
   }
   if (type === "markdown") {
-    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "source", "style", "groupId"]);
+    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "source", "style", "groupId", "rotation"]);
     if (!o) return undefined;
     const id = readId(o, "id", path, c);
     const rect = readRect(o["rect"], `${path}.rect`, c);
@@ -99,6 +99,7 @@ function readElementCore(
       "decorative",
       "fit",
       "groupId",
+      "rotation",
     ]);
     if (!o) return undefined;
     const id = readId(o, "id", path, c);
@@ -121,7 +122,7 @@ function readElementCore(
       : { id, type: "image", rect, zIndex, assetId, alt, fit };
   }
   if (type === "shape") {
-    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "shape", "fillToken", "strokeToken", "strokeWidth", "alt", "groupId"]);
+    const o = readObject(v, path, c, ["id", "type", "rect", "zIndex", "shape", "fillToken", "strokeToken", "strokeWidth", "alt", "groupId", "rotation"]);
     if (!o) return undefined;
     const id = readId(o, "id", path, c);
     const rect = readRect(o["rect"], `${path}.rect`, c);
@@ -149,6 +150,8 @@ function readElement(v: unknown, path: string, c: Collector, ids: Map<string, st
   if (el && isRecord(v)) {
     const groupId = readOptionalId(v, "groupId", path, c);
     if (groupId !== undefined) el.groupId = groupId;
+    const rotation = v["rotation"] === undefined ? undefined : readNumber(v, "rotation", path, c, { min: 0, max: 359.99 });
+    if (rotation !== undefined && rotation !== 0) el.rotation = rotation;
   }
   return el;
 }

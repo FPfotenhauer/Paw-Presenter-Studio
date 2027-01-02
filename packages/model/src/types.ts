@@ -52,6 +52,8 @@ interface ElementBase {
   zIndex: number;
   /** Gemeinsame Gruppe (flach, ohne Verschachtelung); Mitglieder werden gemeinsam gewählt und bewegt. */
   groupId?: Id;
+  /** Drehung um die Mitte des Rechtecks in Grad im Uhrzeigersinn, 0 ≤ Wert < 360; fehlt sie, ist das Element nicht gedreht. */
+  rotation?: number;
 }
 
 export interface TextElement extends ElementBase {

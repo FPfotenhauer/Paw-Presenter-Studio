@@ -87,6 +87,8 @@ export interface ElementStylePatch {
   strokeToken?: string | null;
   strokeWidth?: number;
   fit?: "contain" | "cover";
+  /** Drehung in Grad (beliebig, wird auf 0 ≤ Wert < 360 normalisiert); gilt für alle Elementtypen. */
+  rotation?: number;
   /** Größe gilt für alle Elementtypen. */
   width?: number;
   height?: number;
@@ -489,6 +491,7 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
         }
       } else if (command.type === "SetElementsStyle") {
         const patch = command.patch;
+        if (patch.rotation !== undefined && !Number.isFinite(patch.rotation)) return fail("cmd.nothingToFormat", "patch.rotation");
         const has = (k: keyof ElementStylePatch): boolean => patch[k] !== undefined;
         let applied = 0;
         for (const el of picked) {
@@ -512,6 +515,12 @@ export function applyCommand(source: PresentationDocument, command: Command): Co
             if (patch.strokeWidth !== undefined) { el.strokeWidth = patch.strokeWidth; hit = true; }
           } else if (patch.fit !== undefined) {
             el.fit = patch.fit;
+            hit = true;
+          }
+          if (patch.rotation !== undefined) {
+            const r = Math.round((((patch.rotation % 360) + 360) % 360) * 100) / 100;
+            if (r === 0 || r >= 360) delete el.rotation;
+            else el.rotation = r;
             hit = true;
           }
           if (has("width")) { el.rect.width = Math.max(20, Math.round(patch.width ?? el.rect.width)); hit = true; }

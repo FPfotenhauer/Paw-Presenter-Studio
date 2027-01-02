@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSampleProject } from "@pps/examples";
 import { createNeutralDesignPack } from "@pps/design";
+import { validateDocument } from "@pps/model";
 import type { BoardNavigation, ScrollNavigation } from "@pps/model";
 import { applyCommand, type ElementStylePatch } from "./commands";
 
@@ -453,5 +454,25 @@ describe("Dokument-Commands", () => {
     // Vorlagen-IDs bleiben erhalten, wo das neue Paket sie ebenfalls kennt
     expect(r.document.scenes.every((sc) => !sc.layoutRef || r.document.designSnapshot.pack.templates.some((t) => t.id === sc.layoutRef))).toBe(true);
     expect(r.document.scenes.map((sc) => sc.elements.length)).toEqual(withBg.scenes.map((sc) => sc.elements.length));
+  });
+});
+
+describe("Drehung", () => {
+  it("normalisiert den Winkel, entfernt 0 und lehnt ungültige Werte ab; das Dokument bleibt gültig", () => {
+    const doc = base();
+    const scene = doc.scenes.find((s) => s.elements.length > 0)!;
+    const id = scene.elements[0]!.id;
+    const turn = (d: typeof doc, rotation: number) => applyCommand(d, { type: "SetElementsStyle", sceneId: scene.id, elementIds: [id], patch: { rotation } });
+    const a = ok(turn(doc, 450));
+    const rotationOf = (d: typeof doc) => d.scenes.find((s) => s.id === scene.id)!.elements.find((e) => e.id === id)!.rotation;
+    expect(rotationOf(a.document)).toBe(90);
+    expect(rotationOf(ok(turn(a.document, -30)).document)).toBe(330);
+    expect(rotationOf(ok(turn(a.document, 360)).document)).toBeUndefined();
+    expect(turn(doc, Number.NaN).ok).toBe(false);
+    const checked = validateDocument(a.document);
+    expect(checked.ok).toBe(true);
+    const bad = structuredClone(a.document) as unknown as { scenes: { elements: { rotation?: number }[] }[] };
+    bad.scenes.find((s) => s.elements.length > 0)!.elements[0]!.rotation = 400;
+    expect(validateDocument(bad).ok).toBe(false);
   });
 });

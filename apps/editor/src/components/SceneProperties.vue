@@ -44,6 +44,7 @@ function setRect(key: keyof Rect, event: Event): void {
         <label class="field"><span>{{ t("app.elementY") }}</span><input type="number" step="10" :value="selected.rect.y" data-testid="sel-y" @change="setRect('y', $event)" /></label>
         <label class="field"><span>{{ t("app.elementWidth") }}</span><input type="number" step="10" min="20" :value="selected.rect.width" data-testid="sel-w" @change="setRect('width', $event)" /></label>
         <label class="field"><span>{{ t("app.elementHeight") }}</span><input type="number" step="10" min="20" :value="selected.rect.height" data-testid="sel-h" @change="setRect('height', $event)" /></label>
+        <label class="field"><span>{{ t("app.elementRotation") }}</span><input type="number" step="5" :value="selected.rotation ?? 0" data-testid="sel-rot" @change="emit('command', { type: 'SetElementsStyle', sceneId: scene.id, elementIds: [selected.id], patch: { rotation: Number(text($event)) || 0 } })" /></label>
       </div>
       <template v-if="selected.type === 'text'">
         <label class="field">
