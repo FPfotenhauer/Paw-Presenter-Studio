@@ -72,7 +72,7 @@ function applyDraft(): void {
 }
 const previewStyle = computed<Record<string, string>>(() => {
   const css = draft.value ? backdropCss(pack.value, draft.value) : undefined;
-  return { backgroundColor: previewBase.value, aspectRatio: `${props.document.size.width} / ${props.document.size.height}`, ...(css ? { backgroundImage: css.image, backgroundSize: css.size, backgroundRepeat: css.repeat, backgroundPosition: css.position } : {}) };
+  return { backgroundColor: previewBase.value, ...(css ? { backgroundImage: css.image, backgroundSize: css.size, backgroundRepeat: css.repeat, backgroundPosition: css.position } : {}) };
 });
 const value = (e: Event): string => (e.target as HTMLInputElement | HTMLSelectElement).value;
 const usesDirection = computed(() => current.value !== undefined && ["lines", "gradient", "timeline"].includes(current.value.kind));

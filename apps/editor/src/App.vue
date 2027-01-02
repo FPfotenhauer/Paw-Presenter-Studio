@@ -9,6 +9,8 @@ import PresentationProperties from "./components/PresentationProperties.vue";
 import SceneList from "./components/SceneList.vue";
 import TimelineEditor from "./components/TimelineEditor.vue";
 import NewPresentationDialog from "./components/NewPresentationDialog.vue";
+import ZoomControls from "./components/ZoomControls.vue";
+import { nextZoom, type ZoomSetting } from "./zoom";
 import ToolBar from "./components/ToolBar.vue";
 import ToolsPanel from "./components/ToolsPanel.vue";
 import BackdropPanel from "./components/BackdropPanel.vue";
@@ -41,6 +43,13 @@ const selectedElements = computed(() => {
 });
 /** Gruppieren, wenn die Auswahl nicht schon genau eine Gruppe ist; Auflösen, wenn ein Mitglied gruppiert ist. */
 const backdropOpen = ref(false);
+/** Zoom der Szenenansicht (einpassen, Breite oder fester Maßstab) und tatsächlich angezeigter Maßstab. */
+const zoom = ref<ZoomSetting>("fit");
+const shownScale = ref(1);
+function zoomStep(direction: 1 | -1): void {
+  const next = nextZoom(shownScale.value, direction);
+  if (next !== undefined) zoom.value = next;
+}
 watch(() => p.selectedElementIds.value.length, (n) => { if (n > 0) backdropOpen.value = false; });
 const hasSelection = computed(() => Boolean(p.selectedScene.value) && p.selectedElementIds.value.length > 0);
 const canGroup = computed(() => {
@@ -201,6 +210,9 @@ async function onFile(event: Event): Promise<void> {
           :assets="p.assets.value"
           :scene="p.selectedScene.value"
           :selected-element-ids="p.selectedElementIds.value"
+          :zoom="zoom"
+          @scaled="(s) => (shownScale = s)"
+          @zoom-step="zoomStep"
           @select="p.selectElements"
           @command="p.dispatch"
         />
@@ -237,8 +249,11 @@ async function onFile(event: Event): Promise<void> {
     </main>
     <PreviewPane v-else :document="p.document.value" :assets="p.assets.value" @back="p.setMode('edit')" />
 
-    <footer class="messages" :aria-label="t('app.messages')" aria-live="polite" data-testid="messages">
-      <p v-for="m in p.messages.value" :key="m.id" :data-severity="m.severity">{{ m.text }}</p>
+    <footer class="footer">
+      <div class="messages" :aria-label="t('app.messages')" aria-live="polite" data-testid="messages">
+        <p v-for="m in p.messages.value" :key="m.id" :data-severity="m.severity">{{ m.text }}</p>
+      </div>
+      <ZoomControls v-if="p.mode.value === 'edit' && p.selectedScene.value" v-model:zoom="zoom" :shown="shownScale" />
     </footer>
   </div>
 </template>

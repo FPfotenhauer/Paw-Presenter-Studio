@@ -298,5 +298,82 @@ test("Hintergrund-Panel: Zielauswahl in einer Zeile, kleine Vorschau", async ({ 
   const preview = (await page.getByTestId("bd-preview").boundingBox())!;
   expect(preview.height).toBeLessThanOrEqual(110);
   const panel = (await page.getByTestId("backdrop-panel").boundingBox())!;
+  // Ausschnitt über die volle Panelbreite, unabhängig vom Seitenverhältnis der Szene
+  expect(preview.width).toBeGreaterThan(panel.width - 40);
   expect(preview.width).toBeLessThanOrEqual(panel.width);
+});
+
+test("Zoom der Szenenansicht: Fußleiste unten rechts, Vergrößern, Verkleinern, 100 %, Einpassen, Strg+Mausrad", async ({ page }) => {
+  await page.getByTestId("insert-shape-rectangle").click();
+  const frame = page.locator(".scene-preview .pps-frame");
+  const width = async () => (await frame.boundingBox())!.width;
+  const value = page.getByTestId("zoom-value");
+  await expect(page.getByTestId("zoom-fit")).toHaveAttribute("aria-pressed", "true");
+  const fitted = await width();
+  const fitPercent = await value.inputValue();
+
+  // Zoom sitzt in der Fußzeile (neben den Meldungen), rechts unten im Fenster
+  const footer = page.locator("footer.footer");
+  await expect(footer.getByTestId("scene-zoom")).toBeVisible();
+  await expect(footer.getByTestId("messages")).toBeVisible();
+  const vp = page.viewportSize()!;
+  const f = (await footer.boundingBox())!;
+  expect(Math.abs(f.y + f.height - vp.height)).toBeLessThan(4);
+  const btn = (await page.getByTestId("zoom-fit").boundingBox())!;
+  expect(btn.x + btn.width).toBeGreaterThan(vp.width - 60);
+  await expect(page.locator("section.center").getByTestId("scene-zoom")).toHaveCount(0);
+
+  await page.getByTestId("zoom-in").click();
+  await expect(page.getByTestId("zoom-fit")).toHaveAttribute("aria-pressed", "false");
+  expect(await width()).toBeGreaterThan(fitted);
+  await page.getByTestId("zoom-100").click();
+  await expect(value).toHaveValue("100");
+  expect(Math.round(await width())).toBe(Number(await page.locator(".scene-preview .pps-scene").evaluate((e) => parseFloat((e as HTMLElement).style.width))));
+  await page.getByTestId("zoom-out").click();
+  await expect(value).toHaveValue("75");
+
+  // Strg+Mausrad vergrößert; Einpassen stellt den Ausgangszustand her
+  await page.getByTestId("scene-preview").hover();
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up("Control");
+  await expect(value).toHaveValue("100");
+  await page.getByTestId("zoom-fit").click();
+  await expect(value).toHaveValue(fitPercent);
+  expect(Math.abs((await width()) - fitted)).toBeLessThan(2);
+
+  // Prozentwert tippen: Enter/Verlassen übernimmt, Begrenzung auf 10–400 %, ungültig = alter Wert
+  await value.fill("150");
+  await value.press("Enter");
+  await expect(value).toHaveValue("150");
+  expect(Math.abs((await width()) - 1.5 * Number(await page.locator(".scene-preview .pps-scene").evaluate((e) => parseFloat((e as HTMLElement).style.width))))).toBeLessThan(3);
+  await value.fill("9999");
+  await value.blur();
+  await expect(value).toHaveValue("400");
+  await value.fill("abc");
+  await value.blur();
+  await expect(value).toHaveValue("400");
+  await expect(page.getByTestId("zoom-fit")).toHaveAttribute("aria-pressed", "false");
+
+  // „Breite“: Szene füllt die Breite der Ansicht, Schaltfläche steht zwischen 100 % und Einpassen
+  await page.getByTestId("zoom-width").click();
+  await expect(page.getByTestId("zoom-width")).toHaveAttribute("aria-pressed", "true");
+  const stageBox = (await page.locator(".scene-stage").boundingBox())!;
+  const fw = await width();
+  expect(fw).toBeGreaterThan(stageBox.width - 60);
+  expect(fw).toBeLessThanOrEqual(stageBox.width);
+  const xs = await Promise.all(["zoom-100", "zoom-width", "zoom-fit"].map(async (id) => (await page.getByTestId(id).boundingBox())!.x));
+  expect(xs[0]!).toBeLessThan(xs[1]!);
+  expect(xs[1]!).toBeLessThan(xs[2]!);
+  await page.getByTestId("zoom-fit").click();
+
+  // Bearbeiten bleibt bei fremdem Zoom exakt: Größe über Eigenschaftsfeld unverändert nach Ziehen um 40 px bei 100 %
+  await page.getByTestId("zoom-100").click();
+  const x0 = Number(await page.getByTestId("sel-x").inputValue());
+  const b = (await page.locator(".edit-box.selected").boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + 40, b.y + b.height / 2, { steps: 4 });
+  await page.mouse.up();
+  expect(Math.abs(Number(await page.getByTestId("sel-x").inputValue()) - (x0 + 40))).toBeLessThanOrEqual(2);
 });

@@ -6,9 +6,11 @@ import type { AssetStore, PresentationDocument, Rect, Scene, SceneElement } from
 import { allAssetDescriptors } from "@pps/model";
 import type { Command } from "@pps/editor-core";
 import { t } from "../i18n/de";
+import type { ZoomSetting } from "../zoom";
 
-const props = defineProps<{ document: PresentationDocument; assets: AssetStore; scene: Scene; selectedElementIds?: string[] }>();
-const emit = defineEmits<{ select: [ids: string[]]; command: [command: Command] }>();
+/** `zoom`: einpassen, auf Breite einpassen oder fester Maßstab (1 = 100 %); gehört dem Aufrufer (Fußzeile). */
+const props = defineProps<{ document: PresentationDocument; assets: AssetStore; scene: Scene; selectedElementIds?: string[]; zoom?: ZoomSetting }>();
+const emit = defineEmits<{ select: [ids: string[]]; command: [command: Command]; scaled: [scale: number]; zoomStep: [direction: 1 | -1] }>();
 
 const MIN_SIZE = 20;
 const KEY_STEP = 10;
@@ -18,6 +20,14 @@ let observer: ResizeObserver | undefined;
 let frame: ReturnType<typeof createSceneFrame> | undefined;
 let overlay: HTMLElement | undefined;
 let scale = 1;
+
+const stage = ref<HTMLElement | null>(null);
+
+function onWheel(e: WheelEvent): void {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  emit("zoomStep", e.deltaY < 0 ? 1 : -1);
+}
 
 function assetUrl(id: string): string | undefined {
   const bytes = props.assets.get(id);
@@ -428,10 +438,28 @@ function draw(): void {
 function fit(): void {
   const el = host.value;
   if (!el || !frame) return;
-  const s = fitScale({ width: el.clientWidth - 2, height: el.clientHeight - 2 }, props.document.size, "contain");
+  const mode = props.zoom ?? "fit";
+  const size = props.document.size;
+  let s: number;
+  if (mode === "fit") {
+    el.style.width = "";
+    el.style.height = "";
+    s = fitScale({ width: el.clientWidth - 2, height: el.clientHeight - 2 }, size, "contain");
+  } else {
+    if (mode === "width") {
+      // Breite der Bühne ohne Innenabstand (eine eventuelle Bildlaufleiste ist in clientWidth bereits abgezogen).
+      const st = stage.value;
+      const cs = st ? getComputedStyle(st) : undefined;
+      const inner = st ? st.clientWidth - parseFloat(cs?.paddingLeft ?? "0") - parseFloat(cs?.paddingRight ?? "0") : 0;
+      s = Math.max(0.05, (inner - 2) / size.width);
+    } else s = mode;
+    el.style.width = `${Math.round(size.width * s) + 2}px`;
+    el.style.height = `${Math.round(size.height * s) + 2}px`;
+  }
   if (s > 0) {
     frame.setScale(s);
     scale = s;
+    emit("scaled", s);
     if (overlay) {
       overlay.style.transform = `scale(${s})`;
       overlay.style.setProperty("--s", String(s));
@@ -441,12 +469,18 @@ function fit(): void {
 
 onMounted(() => {
   draw();
+  stage.value?.addEventListener("wheel", onWheel, { passive: false });
   if (host.value && typeof ResizeObserver !== "undefined") {
     observer = new ResizeObserver(fit);
     observer.observe(host.value);
+    if (stage.value) observer.observe(stage.value); // Breite einpassen folgt der Bühne (auch bei erscheinender Bildlaufleiste)
   }
 });
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  stage.value?.removeEventListener("wheel", onWheel);
+});
+watch(() => props.zoom, fit);
 watch(() => [props.document, props.scene, props.assets], draw);
 watch(
   () => props.selectedElementIds,
@@ -459,5 +493,9 @@ watch(
 </script>
 
 <template>
-  <div ref="host" class="scene-preview" data-testid="scene-preview" />
+  <div class="scene-view">
+    <div ref="stage" class="scene-stage">
+      <div ref="host" class="scene-preview" data-testid="scene-preview" />
+    </div>
+  </div>
 </template>
