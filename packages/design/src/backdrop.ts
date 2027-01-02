@@ -92,7 +92,7 @@ export function backdropCss(pack: DesignPack, b: Backdrop): BackdropCss {
       const g = parseInt(color.slice(3, 5), 16);
       const bl = parseInt(color.slice(5, 7), 16);
       const angle = dir === "horizontal" ? "to right" : dir === "vertical" ? "to bottom" : "135deg";
-      return { image: `linear-gradient(${angle}, rgba(${r}, ${g}, ${bl}, ${num(opacity)}) 0%, rgba(${r}, ${g}, ${bl}, 0) 100%)`, size: "100% 100%", repeat: "no-repeat", position: "0 0" };
+      return { image: `linear-gradient(${angle}, rgba(${r}, ${g}, ${bl}, ${num(opacity)}) 0%, rgba(${r}, ${g}, ${bl}, ${num(opacity)}) 30%, rgba(${r}, ${g}, ${bl}, 0) 100%)`, size: "100% 100%", repeat: "no-repeat", position: "0 0" };
     }
   }
 }

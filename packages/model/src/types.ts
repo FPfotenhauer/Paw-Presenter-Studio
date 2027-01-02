@@ -117,7 +117,7 @@ export interface Backdrop {
   direction?: BackdropDirection;
 }
 
-export const BACKDROP_LIMITS = { minOpacity: 0.02, maxOpacity: 0.6, minSize: 16, maxSize: 400 } as const;
+export const BACKDROP_LIMITS = { minOpacity: 0.02, maxOpacity: 1, minSize: 16, maxSize: 400 } as const;
 
 export interface Scene {
   id: Id;
